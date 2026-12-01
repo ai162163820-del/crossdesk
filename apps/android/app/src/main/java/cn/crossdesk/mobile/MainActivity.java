@@ -1155,7 +1155,48 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         super.onPictureInPictureUiStateChanged(state);
         if(android.os.Build.VERSION.SDK_INT>=35&&state.isTransitioningToPip())setPictureInPictureUi(true);
     }
-    @Override protected void onResume(){super.onResume();verifySignaling();privacyChanged();if(!isInPictureInPictureMode())enteredPictureInPicture=false;setPictureInPictureUi(isInPictureInPictureMode());updatePictureInPicture();if(ready&&!canUsePictureInPicture())prepareBackgroundSession(true);if(backgroundSession!=null)requestBackgroundNotifications();}
+
+    /** 后台保活：请求电池优化豁免，否则 Doze 会在几分钟内冻结远程会话的网络。 */
+    private void ensureBatteryOptimizationExemption(){
+        android.os.PowerManager power=getSystemService(android.os.PowerManager.class);
+        if(power==null||power.isIgnoringBatteryOptimizations(getPackageName()))return;
+        android.util.Log.i("6glive","battery optimization NOT exempt; remote session may drop in background");
+        SharedPreferences prefs=getSharedPreferences("settings",MODE_PRIVATE);
+        if(prefs.getBoolean("battery_prompt_shown",false))return;
+        prefs.edit().putBoolean("battery_prompt_shown",true).apply();
+        new AlertDialog.Builder(this)
+            .setTitle("保持后台连接")
+            .setMessage("系统会在一段时间后冻结后台应用，导致远程会话断开。\n\n请允许本应用在后台持续运行。")
+            .setPositiveButton("去设置",(dialog,which)->{
+                try{
+                    startActivity(new Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                        android.net.Uri.parse("package:"+getPackageName())));
+                }catch(Exception error){
+                    startActivity(new Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
+                }
+            })
+            .setNegativeButton("稍后",null)
+            .show();
+    }
+
+    /** 诊断：把前台服务状态打到 logcat，便于 adb 排查"切后台就断"。 */
+    private void logBackgroundServiceState(){
+        try{
+            android.app.ActivityManager manager=getSystemService(android.app.ActivityManager.class);
+            if(manager==null)return;
+            for(android.app.ActivityManager.RunningServiceInfo info:
+                    manager.getRunningServices(Integer.MAX_VALUE)){
+                if(!info.service.getClassName().endsWith("RemoteSessionService"))continue;
+                android.util.Log.i("6glive","RemoteSessionService foreground="+info.foreground);
+                return;
+            }
+            android.util.Log.i("6glive","RemoteSessionService not running");
+        }catch(Exception error){
+            android.util.Log.w("6glive","service probe failed: "+error);
+        }
+    }
+
+    @Override protected void onResume(){super.onResume();ensureBatteryOptimizationExemption();logBackgroundServiceState();verifySignaling();privacyChanged();if(!isInPictureInPictureMode())enteredPictureInPicture=false;setPictureInPictureUi(isInPictureInPictureMode());updatePictureInPicture();if(ready&&!canUsePictureInPicture())prepareBackgroundSession(true);if(backgroundSession!=null)requestBackgroundNotifications();}
     // onStart marks a new visit; focus/resume callbacks must not reopen a refused notice.
     @Override protected void onPause(){releaseKeys();if(controls!=null)controls.cancelMouseInput();if(video!=null)video.releaseMouse();super.onPause();}
     @Override protected void onStart(){super.onStart();foreground=true;restoreBackgroundSession();appUpdates.setEnabled(preferences.getBoolean("networkConsent",false));if(!preferences.getBoolean("networkConsent",false))consent(this::renderSignaling);ensureSignaling();showConnectionMessage();}
