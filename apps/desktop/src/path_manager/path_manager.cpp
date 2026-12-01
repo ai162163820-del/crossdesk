@@ -12,6 +12,7 @@
 #include <mutex>
 
 #include "platform/path_backend.h"
+#include "rd_log.h"
 
 #ifndef CROSSDESK_PORTABLE
 #define CROSSDESK_PORTABLE 0
@@ -118,6 +119,10 @@ void CopyDirectoryIfMissing(const std::filesystem::path& from,
 
 PathManager::PathManager(const std::string& app_name)
     : app_name_(app_name), dir_name_(app_name) {
+  // 诊断：确认构造时的名字与开关状态（迁移不生效时就看这一行）。
+  LOG_INFO("PathManager: app_name=[{}] dir_name=[{}] migration_env={}",
+           app_name_, dir_name_,
+           std::getenv("CROSSDESK_DATA_MIGRATION") ? std::getenv("CROSSDESK_DATA_MIGRATION") : "(unset)");
   // 数据目录改名：默认关闭，设置 CROSSDESK_DATA_MIGRATION=1 才启用。
   // 迁移用 private_file::Read/Write 逐文件重写（新文件天生带私有 ACL），
   // 任一步失败就继续用旧目录，旧文件永不删除。
