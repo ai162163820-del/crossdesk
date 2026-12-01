@@ -134,6 +134,7 @@ function setup_targets()
             add_defines("CROSSDESK_PORTABLE=1")
         end
         add_deps("rd_log")
+        add_deps("private_file")
         add_files("apps/desktop/src/path_manager/*.cpp")
         if is_os("windows") then
             add_files("apps/desktop/src/platform/windows/path_backend.cpp")
@@ -157,6 +158,23 @@ function setup_targets()
         if is_os("windows") then
             add_files("apps/desktop/src/platform/windows/path_backend.cpp")
             add_syslinks("Shell32", "Ole32")
+        elseif is_os("macosx") then
+            add_files("apps/desktop/src/platform/macos/path_backend.cpp")
+        elseif is_os("linux") then
+            add_files("apps/desktop/src/platform/linux/path_backend.cpp")
+        end
+
+    target("data_migration_test")
+        set_kind("binary")
+        set_default(false)
+        set_policy("build.ccache", false)
+        add_includedirs("apps/desktop/src", "apps/desktop/src/path_manager")
+        add_files("apps/desktop/tests/data_migration_test.cpp",
+            "apps/desktop/src/path_manager/data_migration.cpp")
+        add_deps("private_file")
+        if is_os("windows") then
+            add_files("apps/desktop/src/platform/windows/path_backend.cpp")
+            add_syslinks("Shell32", "Ole32", "Advapi32")
         elseif is_os("macosx") then
             add_files("apps/desktop/src/platform/macos/path_backend.cpp")
         elseif is_os("linux") then
