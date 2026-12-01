@@ -20,6 +20,7 @@
 #include <array>
 #include <atomic>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <limits>
 #include <mutex>
@@ -694,6 +695,14 @@ OpenGlVideoRenderer::OpenGlVideoRenderer()
 OpenGlVideoRenderer::~OpenGlVideoRenderer() = default;
 
 bool OpenGlVideoRenderer::Setup() {
+  // 绿屏排查开关：设置环境变量 CROSSDESK_DISABLE_NATIVE_VIDEO=1 时放弃纹理直通，
+  // 改走"解码后拷贝到内存再上传"的软件路径。部分显卡（虚拟显卡/老驱动）在窗口
+  // 模式下纹理直通会输出纯绿帧，用这个开关可以先确认路径，再决定是否默认启用。
+  if (const char* disabled = std::getenv("CROSSDESK_DISABLE_NATIVE_VIDEO");
+      disabled && (disabled[0] == '1' || disabled[0] == 'y' || disabled[0] == 'Y')) {
+    LOG_INFO("OpenGL NV12 underlay disabled by CROSSDESK_DISABLE_NATIVE_VIDEO=1");
+    return false;
+  }
   if (IsReady()) {
     return true;
   }
