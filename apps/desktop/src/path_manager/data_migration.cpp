@@ -51,13 +51,15 @@ bool CopyOne(const std::filesystem::path& from, const std::filesystem::path& to,
   std::error_code ec;
   if (std::filesystem::exists(to, ec)) return true;  // 已迁移过：不覆盖
   try {
-    private_file::EnsureDirectory(to.parent_path());
+    // protect_existing=true：目标目录若已存在（上次失败残留/父目录继承 ACL），
+    // 也要把用户 ACL 重新收紧，否则新文件会继承到"用户+SYSTEM+管理员"。
+    private_file::EnsureDirectory(to.parent_path(), /*protect_existing=*/true);
     const std::string content = private_file::Read(from);
     private_file::Write(to, content);
     // 回读一次：私有 ACL 校验通过才算写对。
     private_file::Read(to);
   } catch (const std::exception& exception) {
-    if (error) *error = std::string(to.string()) + ": " + exception.what();
+    if (error) *error = std::string(to.string()) + " (from " + from.string() + "): " + exception.what();
     return false;
   }
   return true;

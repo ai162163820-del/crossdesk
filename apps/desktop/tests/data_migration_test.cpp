@@ -23,9 +23,10 @@ void Check(bool condition, const char* name) {
 }
 
 void WritePlain(const fs::path& path, const std::string& text) {
-  fs::create_directories(path.parent_path());
-  std::ofstream out(path, std::ios::binary | std::ios::trunc);
-  out << text;
+  // 旧目录里的真实数据是"私有 ACL"的（应用自己写的），测试必须模拟这一点，
+  // 否则 private_file::Read 读源文件就会失败——那是测试造的数据不对，不是迁移的问题。
+  crossdesk::private_file::EnsureDirectory(path.parent_path(), true);
+  crossdesk::private_file::Write(path, text);
 }
 
 }  // namespace
