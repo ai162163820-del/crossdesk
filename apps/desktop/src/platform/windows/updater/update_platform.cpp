@@ -104,16 +104,51 @@ fs::path HelperPath(const fs::path& application) {
 }
 
 bool SupportedInstallation(const fs::path& application) {
-  // Only the installer owns this value. Portable/development directories cannot
-  // become destinations for an elevated update.
+  // 在线更新要求：正式安装目录、存在 updater 助手。
+  // 注册表只是"主要证据"，某些机器上卸载项缺失/被清理，会导致更新永远失败
+  // （表现为点"安装更新"没下载、也没 UAC）。这里加一个基于磁盘的兜底：
+  // 安装目录里同时存在 uninstall.exe 和 updater 助手，且位于 Program Files 下。
+  const bool helper_present = fs::is_regular_file(HelperPath(application));
   wchar_t directory[32768];
   DWORD bytes = sizeof(directory);
   if (RegGetValueW(HKEY_LOCAL_MACHINE,
       L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\CrossDesk",
       L"InstallLocation", RRF_RT_REG_SZ | RRF_SUBKEY_WOW6432KEY, nullptr,
-      directory, &bytes) != ERROR_SUCCESS) return false;
-  return Normalized(fs::path(directory) / CROSSDESK_CLIENT_EXE) == Normalized(application) &&
-         fs::is_regular_file(HelperPath(application));
+      directory, &bytes) == ERROR_SUCCESS) {
+    return Normalized(fs::path(directory) / CROSSDESK_CLIENT_EXE) ==
+               Normalized(application) &&
+           helper_present;
+  }
+  if (!helper_present) {
+    return false;
+  }
+  const auto install_dir = application.parent_path();
+  if (!fs::is_regular_file(install_dir / "uninstall.exe")) {
+    return false;
+  }
+  // 只允许 Program Files / Program Files (x86) / 用户级安装目录，
+  // 避免把便携版或开发目录当成可提权更新的目标。
+  wchar_t program_files[32768];
+  DWORD size = sizeof(program_files);
+  bool under_program_files = false;
+  if (RegGetValueW(HKEY_LOCAL_MACHINE, L"Software\\Microsoft\\Windows\\CurrentVersion",
+                   L"ProgramFilesDir", RRF_RT_REG_SZ, nullptr, program_files,
+                   &size) == ERROR_SUCCESS) {
+    under_program_files =
+        Normalized(fs::path(program_files)) == Normalized(install_dir.parent_path());
+  }
+  const auto local_appdata = [] {
+    PWSTR base = nullptr;
+    if (FAILED(SHGetKnownFolderPath(FOLDERID_LocalAppData, 0, nullptr, &base)))
+      return fs::path();
+    const fs::path result(base);
+    CoTaskMemFree(base);
+    return result;
+  }();
+  const bool under_local =
+      !local_appdata.empty() &&
+      Normalized(local_appdata) == Normalized(install_dir.parent_path().parent_path());
+  return under_program_files || under_local;
 }
 
 bool IsPrivileged() {
