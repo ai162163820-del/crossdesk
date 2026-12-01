@@ -164,6 +164,19 @@ function setup_targets()
             add_files("apps/desktop/src/platform/linux/path_backend.cpp")
         end
 
+
+    target("private_file_probe")
+        set_kind("binary")
+        set_default(false)
+        set_policy("build.ccache", false)
+        add_includedirs("apps/desktop/src", "apps/desktop/src/path_manager")
+        add_files("apps/desktop/tests/private_file_probe.cpp",
+            "apps/desktop/src/path_manager/data_migration.cpp")
+        add_deps("private_file")
+        if is_os("windows") then
+            add_files("apps/desktop/src/platform/windows/path_backend.cpp")
+            add_syslinks("Shell32", "Ole32", "Advapi32")
+        end
     target("data_migration_test")
         set_kind("binary")
         set_default(false)
