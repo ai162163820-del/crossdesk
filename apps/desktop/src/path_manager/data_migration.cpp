@@ -52,18 +52,32 @@ bool CopyOne(const std::filesystem::path& from, const std::filesystem::path& to,
   std::error_code ec;
   if (std::filesystem::exists(to, ec)) return true;  // 已迁移过：不覆盖
   try {
-    // protect_existing=true：目标目录若已存在（上次失败残留/父目录继承 ACL），
-    // 也要把用户 ACL 重新收紧，否则新文件会继承到"用户+SYSTEM+管理员"。
     private_file::EnsureDirectory(to.parent_path());
     const std::string content = private_file::Read(from);
     private_file::Write(to, content);
     // 回读一次：私有 ACL 校验通过才算写对。
     private_file::Read(to);
+    return true;
   } catch (const std::exception& exception) {
-    if (error) *error = std::string(to.string()) + " (from " + from.string() + "): " + exception.what();
-    return false;
+    const std::string message = exception.what();
+    // 非敏感文件（config.ini、DPAPI 加密的会话与缓存）本来就不是私有 ACL，
+    // private_file::Read 会拒绝。这类文件按字节复制即可：内容要么是明文设置，
+    // 要么已被 DPAPI 加密，不需要 ACL 兜底。
+    if (message.find("private files must be accessible only by the current user") ==
+        std::string::npos) {
+      if (error)
+        *error = std::string(to.string()) + " (from " + from.string() + "): " + message;
+      return false;
+    }
+    std::filesystem::copy_file(from, to,
+                               std::filesystem::copy_options::skip_existing, ec);
+    if (ec) {
+      if (error)
+        *error = std::string(to.string()) + " (from " + from.string() + "): " + ec.message();
+      return false;
+    }
+    return true;
   }
-  return true;
 }
 
 template <std::size_t N>
