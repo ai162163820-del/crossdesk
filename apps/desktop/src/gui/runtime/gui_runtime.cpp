@@ -371,6 +371,12 @@ int GuiRuntime::CreateConnectionPeer() {
 #endif
   preferred_video_codec_ = config_center_->GetVideoEncodeFormat();
   params_.turn_mode = static_cast<MiniRtcTurnMode>(config_center_->GetTurnMode());
+  // 诊断：连接时才看得出 ICE 用的是直连还是中继，把生效的 TURN 策略打到日志里。
+  LOG_INFO("ICE config: turn_mode={} relay_allowed={} ip_direct={} relay_bitrate={}",
+           static_cast<int>(params_.turn_mode),
+           config_center_->IsForceRelay() ? 0 : 1,
+           config_center_->IsIpDirectEnabled() ? 1 : 0,
+           params_.relay_start_bitrate_bps);
   params_.direct_start_bitrate_bps = config_center_->GetDirectStartBitrateBps();
   params_.relay_start_bitrate_bps = config_center_->GetRelayStartBitrateBps();
   params_.disable_receiver_padding_probing =

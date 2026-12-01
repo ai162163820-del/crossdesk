@@ -422,8 +422,24 @@ void PeerEventHandler::DispatchConnectionStatus(MiniRtcConnectionStatus status,
   }
 
   if (props) {
+    // 事件必须来自当前会话自己的 PeerEventHandler。旧 peer 被销毁时会异步上报
+    // Closed/Failed，若不校验归属，会把刚重建的新会话也一起清掉（白掉一次连接）。
+    if (props->peer_events_.get() != handler) {
+      LOG_DEBUG("Ignoring stale connection status {} for [{}]",
+                static_cast<int>(status), remote_id);
+      return;
+    }
     runtime->is_client_mode_ = true;
     props->connection_status_.store(status);
+    // 记录进入连接流程的时间，供 GUI 线程看门狗使用。
+    if (status == MiniRtcConnectionStatus::MiniRtcConnectionConnecting ||
+        status == MiniRtcConnectionStatus::MiniRtcConnectionGathering) {
+      if (props->connect_started_ms_.load() == 0) {
+        props->connect_started_ms_.store(
+            std::chrono::duration_cast<std::chrono::milliseconds>(
+                std::chrono::steady_clock::now().time_since_epoch()).count());
+      }
+    }
     if (status != MiniRtcConnectionStatus::MiniRtcConnectionConnecting && status != MiniRtcConnectionStatus::MiniRtcConnectionGathering)
       props->connection_auth_.Complete();
 
@@ -448,16 +464,35 @@ void PeerEventHandler::DispatchConnectionStatus(MiniRtcConnectionStatus status,
         }
 
         props->connection_established_ = true;
+        props->connect_started_ms_.store(0);
+        props->disconnected_since_ms_.store(0);
         props->was_connected_ = true;
         props->recent_connection_dirty_ = true;
+        runtime->relaunch_plans_.erase(remote_id);
         break;
       }
-      case MiniRtcConnectionStatus::MiniRtcConnectionDisconnected:
+      case MiniRtcConnectionStatus::MiniRtcConnectionDisconnected: {
+        // 已建立的会话遇到 ICE Disconnected（常见于大流量把链路打满）：
+        // 先不拆会话，给 10 秒自愈窗口；超时仍不恢复由 GUI 线程触发重建。
+        if (props->connection_established_) {
+          const int64_t now_ms =
+              std::chrono::duration_cast<std::chrono::milliseconds>(
+                  std::chrono::steady_clock::now().time_since_epoch()).count();
+          if (props->disconnected_since_ms_.exchange(now_ms) == 0) {
+            LOG_INFO("[{}] ICE disconnected, waiting up to 10s for recovery",
+                     remote_id);
+          }
+          break;
+        }
+        // 从未连上就进入 Disconnected：按失败处理（落到下面的分支）
+        [[fallthrough]];
+      }
       case MiniRtcConnectionStatus::MiniRtcConnectionFailed:
       case MiniRtcConnectionStatus::MiniRtcConnectionClosed: {
         runtime->keyboard_.ReleaseRemotePressedKeys(remote_id,
                                                     "connection_closed");
         props->connection_established_ = false;
+        props->connect_started_ms_.store(0);
         {
           std::lock_guard lock(props->remote_version_mutex_);
           props->remote_host_info_received_ = false;
@@ -547,6 +582,10 @@ void PeerEventHandler::DispatchConnectionStatus(MiniRtcConnectionStatus status,
 
         if (status == MiniRtcConnectionStatus::MiniRtcConnectionClosed) {
           props->remote_close_pending_.store(true, std::memory_order_release);
+        }
+        // 已建立过的会话掉线：请求自动恢复（切网、路由变化、对端重启）。
+        if (props->was_connected_ && props->auto_reconnect_allowed_.load()) {
+          props->auto_reconnect_requested_.store(true);
         }
 
         break;
@@ -690,11 +729,11 @@ void PeerEventHandler::OnNetStatusReport(
   if (props->traversal_mode_ != mode) {
     props->net_traffic_stats_.ResetLatency();
     props->traversal_mode_ = mode;
-    LOG_INFO("Net mode: [{}]", int(props->traversal_mode_.load()));
-  }
-
-  if (!net_traffic_stats) {
-    return;
+    // 直连会给出本端/对端实际地址；中继时两者为空（说明走了 TURN）。
+    LOG_INFO("Net mode: [{}] local={} remote={}",
+             int(props->traversal_mode_.load()),
+             net_traffic_stats ? net_traffic_stats->local_endpoint : "",
+             net_traffic_stats ? net_traffic_stats->remote_endpoint : "");
   }
 
   // only display client side net status if connected to itself

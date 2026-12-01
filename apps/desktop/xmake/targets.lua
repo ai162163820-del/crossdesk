@@ -277,7 +277,7 @@ function setup_targets()
         add_rules("slint")
         add_files("apps/desktop/src/gui/ui/crossdesk_ui.slint")
         if is_os("windows") then
-            add_cxxflags("/bigobj")
+            add_cxxflags("/bigobj", "/GL-")
         end
 
     target("slint_ui_smoke_test")

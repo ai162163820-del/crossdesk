@@ -1469,7 +1469,9 @@ export component StreamWindow inherits Window {
                     visible: root.control-content-visible && root.privacy-visible;
                     x: root.control-buttons-x + 2 * root.control-button-step + root.control-shortcut-width;
                     y: (parent.height - self.height) / 2;
-                    icon: FontAwesomeIcons.user-secret;
+                    // user-secret (f21b) 是 Font Awesome Pro 图标，Free 字体里没有，
+                    // 之前在工具栏上是空白，看起来"图标丢了"。改用 Free 里有的眼睛图标。
+                    icon: root.privacy-off ? FontAwesomeIcons.eye-slash : FontAwesomeIcons.eye;
                     slashed: root.privacy-off && !root.privacy-unsupported;
                     muted: root.privacy-unsupported;
                     action-enabled: root.control-expanded && root.privacy-visible && root.privacy-can-toggle;

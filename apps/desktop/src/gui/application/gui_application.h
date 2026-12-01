@@ -21,11 +21,13 @@
 #include "rendering/video_geometry.h"
 #include "runtime/cursor_state_provider.h"
 #include "runtime/gui_runtime.h"
+#include "version_checker/account_devices.h"
 
 namespace crossdesk {
 
 namespace account {
 struct DevicesResult;
+struct MessagesResult;
 }
 
 class UpdateChecker;
@@ -83,6 +85,17 @@ private:
   void RequestAccountDevices(const std::string& email, const std::string& password);
   // 用本地保存的门户会话刷新会员信息与设备（启动时与面板打开时调用）。
   void RefreshAccountSession();
+  void RenameAccountDevice(const std::string& device_id, const std::string& name);
+  // 设备列表排序/筛选：保留完整列表，按当前模式重建模型。
+  void RebuildAccountDevices();
+  std::vector<crossdesk::account::Device> account_devices_all_;
+  std::string account_local_id_;
+  int account_device_sort_ = 0;
+  int account_device_filter_ = 0;
+  // 站内消息：拉取后台写给本账号的通知，并把已读回写门户。
+  void RefreshAccountMessages();
+  void MarkAccountMessagesRead();
+  void ApplyAccountMessages(const crossdesk::account::MessagesResult& result);
   // 把一次门户查询的结果落到界面状态；由工作线程调用，内部切回 UI 线程。
   void ApplyAccountResult(const crossdesk::account::DevicesResult& result,
                           const std::string& fallback_email);
@@ -179,6 +192,9 @@ private:
   std::unique_ptr<UpdateChecker> update_checker_;
 #if CROSSDESK_HAS_UPDATER
   std::unique_ptr<updater::Controller> updater_;
+  // 有远程会话时推迟安装：安装器会杀掉宿主进程，正在进行的会话会直接断掉。
+  bool pending_update_install_ = false;
+  std::string pending_update_envelope_;
 #endif
   CursorStateProvider cursor_state_provider_;
   std::unordered_map<std::string, CursorDeliveryState>
@@ -194,7 +210,30 @@ private:
   bool account_busy_ = false;
   // 启动后只尝试恢复一次保存的门户会话。
   bool account_session_restored_ = false;
+  // 面板打开期间定期刷新设备列表（另一台设备绑定/改名后本端要能跟上）。
+  std::chrono::steady_clock::time_point account_panel_refresh_{};
+  // 上一次写入界面的设备列表快照；内容不变时不重建模型，避免滚动位置被重置。
+  std::string account_devices_snapshot_;
   std::string account_session_path_;
+  // 站内消息：后台写给会员的通知，登录后按 5 分钟粒度拉取。
+  struct AccountMessageRow {
+    long long id = 0;
+    std::string title;
+    std::string body;
+    std::string level;
+    std::string date;
+    bool read = false;
+  };
+  std::vector<AccountMessageRow> account_messages_;
+  int account_unread_ = 0;
+  bool account_messages_loaded_ = false;
+  bool account_messages_busy_ = false;
+  std::chrono::steady_clock::time_point account_messages_refresh_{};
+  // 胶囊显示：本机机器名（无账号设备名时用）+ 账号里本机设备备注名 + 在线状态。
+  std::string account_machine_name_;
+  std::string account_local_bound_name_;
+  bool account_online_ = false;
+  bool account_online_known_ = false;
   std::string account_plan_code_;
   std::string account_email_;
   std::string account_initial_;

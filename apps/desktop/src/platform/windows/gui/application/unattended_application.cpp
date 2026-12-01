@@ -16,8 +16,8 @@ int GuiApplication::RunUnattended(void* stop_event) {
   // 诊断：不依赖日志系统，在宿主入口最前面留下痕迹（运营排查用，保留）。
   {
     std::error_code ec;
-    std::filesystem::create_directories("C:\\ProgramData\\6glive", ec);
-    std::ofstream trace("C:\\ProgramData\\6glive\\host-start.log", std::ios::app);
+    std::filesystem::create_directories("C:\\ProgramData\\6glive desk", ec);
+    std::ofstream trace("C:\\ProgramData\\6glive desk\\host-start.log", std::ios::app);
     if (trace) trace << "host entry pid=" << GetCurrentProcessId()
                      << " system=" << IsLocalSystemProcess()
                      << " unattended=" << IsUnattendedEnabled()
@@ -25,9 +25,21 @@ int GuiApplication::RunUnattended(void* stop_event) {
   }
   auto host_trace = [](const char* stage) {
     std::error_code ec;
-    std::filesystem::create_directories("C:\\ProgramData\\6glive", ec);
-    std::ofstream trace("C:\\ProgramData\\6glive\\host-start.log", std::ios::app);
-    if (trace) trace << "stage=" << stage << " pid=" << GetCurrentProcessId() << std::endl;
+    std::filesystem::create_directories("C:\\ProgramData\\6glive desk", ec);
+    std::ofstream trace("C:\\ProgramData\\6glive desk\\host-start.log", std::ios::app);
+    if (!trace) return;
+    // 带时间戳：没有它只能靠顺序猜“锁屏/重启发生在哪一次启动之后”。
+    std::time_t now = std::time(nullptr);
+    std::tm local{};
+#if defined(_WIN32)
+    localtime_s(&local, &now);
+#else
+    localtime_r(&now, &local);
+#endif
+    char stamp[32]{};
+    std::strftime(stamp, sizeof(stamp), "%Y-%m-%d %H:%M:%S", &local);
+    trace << "[" << stamp << "] stage=" << stage
+          << " pid=" << GetCurrentProcessId() << std::endl;
   };
   host_trace("entry");
   if (!stop_event) { host_trace("no-stop-event"); return 1; }
@@ -99,8 +111,11 @@ int GuiApplication::RunUnattended(void* stop_event) {
         ++signal_login_attempts_;
         LOG_WARN("Host signal login timed out, retry {}/3", signal_login_attempts_);
         if (signal_login_attempts_ >= 3) {
-          LOG_WARN("Resetting local identity after repeated login failures");
-          force_empty_identity_ = true;
+          // 不再自动换设备号：身份重置会让账号绑定、别人收藏的连接、会员额度
+          // 全部失效；而且 force_empty_identity_ 一旦置位就不会再用回缓存身份，
+          // 每次重建 peer 都会重新注册一个新 ID（2026-11-28 实测连换三个号）。
+          // 纯超时属于网络问题，保持同一身份继续重试；真身份失效由服务端拒绝。
+          LOG_WARN("Host signal login keeps timing out; keeping device identity");
           signal_login_attempts_ = 0;
         }
         signal_login_deadline_ = std::chrono::steady_clock::now() + std::chrono::seconds(10);
@@ -109,11 +124,16 @@ int GuiApplication::RunUnattended(void* stop_event) {
     } else if (signal_connected_.load()) {
       signal_login_attempts_ = 0;
       signal_login_deadline_ = {};
+      // 连上就清掉“丢弃缓存身份”的标记，避免后续重连继续换号。
+      force_empty_identity_ = false;
     }
     TickControllerTrust();
     // The GUI owns presence/announcement subscriptions on this transport.
     // Publishing an empty headless subscription would replace its device list.
     HandleScreenLock();
+    // HandleScreenLock() only arms a delayed lock; the grace-period timer is
+    // driven here. Without this the host never locked (30s default never fired).
+    TickPendingLock();
     HandleWindowsServiceIntegration();
     devices_.UpdateInteractions();
     ShareLocalCursorState();
@@ -125,6 +145,13 @@ int GuiApplication::RunUnattended(void* stop_event) {
         LOG_WARN("Could not publish unattended host status: {}", diagnostic);
       else if (!diagnostic.empty())
         LOG_WARN("Repaired machine identity directory permissions: {}", diagnostic);
+      // 安装器替换了磁盘上的 exe，而我们还在跑旧镜像：主动退出，让服务用新
+      // 二进制重新拉起宿主，避免“新界面 + 旧宿主”混合态（版本/行为不一致）。
+      if (RunningImageReplacedOnDisk()) {
+        LOG_WARN("Host binary was replaced on disk; exiting so the service restarts the new build");
+        host_trace("binary-replaced");
+        break;
+      }
     }
     // Pump native device messages without constructing an application window.
     MSG message{};

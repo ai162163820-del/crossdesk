@@ -30,8 +30,10 @@ bool GuiRuntime::HasActiveSession() {
   if (lan_ && !lan_->Quiescent()) return true;
   {
     std::shared_lock lock(remote_sessions_mutex_);
+    // 用 connection_established_ 而不是 was_connected_：后者连过一次就永远为 true，
+    // 会话对象残留在表里会让「设置」里的连接/进程相关项被永久锁死。
     if (std::any_of(remote_sessions_.begin(), remote_sessions_.end(), [](const auto& entry) {
-          return entry.second->was_connected_ && !entry.second->closing_;
+          return entry.second->connection_established_ && !entry.second->closing_;
         })) return true;
   }
   std::shared_lock lock(connection_status_mutex_);
@@ -113,7 +115,13 @@ void GuiRuntime::HandlePendingRejoins() {
 
 void GuiRuntime::CancelPendingConnection(const std::string& remote_id) {
   pending_reconnects_.erase(remote_id);
-  if (auto props = FindRemoteSession(remote_id)) props->rejoin_ = false;
+  relaunch_plans_.erase(remote_id);
+  if (auto props = FindRemoteSession(remote_id)) {
+    props->rejoin_ = false;
+    // 用户主动断开：不再自动恢复。
+    props->auto_reconnect_allowed_.store(false);
+    props->auto_reconnect_requested_.store(false);
+  }
   std::lock_guard lock(pending_presence_probe_mutex_);
   if (pending_presence_remote_id_ != remote_id) return;
   pending_presence_probe_ = false;
@@ -537,6 +545,112 @@ void GuiRuntime::HandleSessionCleanup() {
     if (completed(it->second)) it = controller_cleanup_tasks_.erase(it);
     else ++it;
   }
+  // 连接看门狗：切网后 ICE 收集可能永远不完成，UI 会一直停在"正在收集候选
+  // 地址"。超过 12 秒没有结果就主动收尾，让界面回归可操作状态。
+  {
+    constexpr int64_t kConnectWatchdogMs = 12000;
+    const int64_t now_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::steady_clock::now().time_since_epoch()).count();
+    std::vector<std::shared_ptr<RemoteSession>> stalled;
+    {
+      std::shared_lock lock(remote_sessions_mutex_);
+      for (auto& [id, props] : remote_sessions_) {
+        if (!props) continue;
+        const int64_t started = props->connect_started_ms_.load();
+        if (started <= 0 || now_ms - started < kConnectWatchdogMs) continue;
+        const auto status = props->connection_status_.load();
+        if (status != MiniRtcConnectionStatus::MiniRtcConnectionConnecting &&
+            status != MiniRtcConnectionStatus::MiniRtcConnectionGathering)
+          continue;
+        stalled.push_back(props);
+      }
+    }
+    for (const auto& props : stalled) {
+      LOG_WARN("Connect watchdog: [{}] stuck in connecting for {} ms, aborting",
+               props->remote_id_, now_ms - props->connect_started_ms_.load());
+      props->connect_started_ms_.store(0);
+      props->connection_status_.store(MiniRtcConnectionStatus::MiniRtcConnectionFailed);
+      CloseRemoteSession(props);
+    }
+  }
+
+  // 掉线/切网自动恢复：把请求转成"销毁 + 等待 + 全新重建"计划。
+  {
+    std::vector<std::shared_ptr<RemoteSession>> requested;
+    {
+      std::shared_lock lock(remote_sessions_mutex_);
+      for (auto& [id, props] : remote_sessions_) {
+        if (!props || !props->auto_reconnect_requested_.exchange(false)) continue;
+        if (props->auto_reconnect_allowed_.load() && !props->closing_.load())
+          requested.push_back(props);
+      }
+    }
+    for (const auto& props : requested) {
+      const std::string id = props->remote_id_;
+      auto& plan = relaunch_plans_[id];
+      if (plan.attempts >= kMaxRelaunchAttempts) {
+        LOG_INFO("Auto relaunch gave up for [{}] after {} attempts", id,
+                 plan.attempts);
+        continue;
+      }
+      plan.password = props->remote_password_;
+      plan.remember_password = true;
+      plan.background = props->wall_managed_;
+      plan.attempts += 1;
+      // 退避：3s / 6s / 9s，给系统和网络时间切到新接口。
+      plan.due = std::chrono::steady_clock::now() +
+                 std::chrono::seconds(3 * plan.attempts);
+      LOG_INFO("Auto relaunch scheduled for [{}] attempt {}/{} in {}s", id,
+               plan.attempts, kMaxRelaunchAttempts, 3 * plan.attempts);
+      CloseRemoteSession(props);
+      {
+        std::unique_lock lock(remote_sessions_mutex_);
+        remote_sessions_.erase(id);
+      }
+    }
+  }
+  // 到期的计划：全新建连（ConnectTo 会创建新的 peer 与信令登录）。
+  for (auto it = relaunch_plans_.begin(); it != relaunch_plans_.end();) {
+    if (std::chrono::steady_clock::now() < it->second.due) {
+      ++it;
+      continue;
+    }
+    const std::string id = it->first;
+    const auto plan = it->second;
+    relaunch_plans_.erase(it++);
+    LOG_INFO("Auto relaunch starting for [{}] (attempt {})", id, plan.attempts);
+    ConnectTo(id, plan.password.c_str(), plan.remember_password, false,
+              plan.background);
+  }
+
+  // ICE 抖动超时：10 秒内没恢复才真正重建会话。
+  {
+    constexpr int64_t kRecoveryGraceMs = 10000;
+    const int64_t now_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::steady_clock::now().time_since_epoch()).count();
+    std::vector<std::shared_ptr<RemoteSession>> expired;
+    {
+      std::shared_lock lock(remote_sessions_mutex_);
+      for (auto& [id, props] : remote_sessions_) {
+        if (!props) continue;
+        const int64_t since = props->disconnected_since_ms_.load();
+        if (since <= 0 || now_ms - since < kRecoveryGraceMs) continue;
+        if (props->connection_status_.load() ==
+            MiniRtcConnectionStatus::MiniRtcConnectionConnected) {
+          props->disconnected_since_ms_.store(0);
+          continue;
+        }
+        expired.push_back(props);
+      }
+    }
+    for (const auto& props : expired) {
+      LOG_INFO("[{}] ICE did not recover within {} ms, rebuilding session",
+               props->remote_id_, kRecoveryGraceMs);
+      props->disconnected_since_ms_.store(0);
+      props->auto_reconnect_requested_.store(true);
+    }
+  }
+
   std::vector<std::pair<std::string, PendingReconnect>> reconnects;
   for (auto it = session_cleanup_tasks_.begin();
        it != session_cleanup_tasks_.end();) {

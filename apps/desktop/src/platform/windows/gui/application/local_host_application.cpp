@@ -175,6 +175,11 @@ void GuiApplication::TickLocalHost() {
           if (op == "detached") {
             SharedDxgiCursorState().SetExternalCursorHidden(false);
             devices_.SetNativeCursorPolicy(true, true);
+            // 用户退出界面 = 不想再被远程：结束当前所有远程会话（宿主继续
+            // 监听，无人值守能力保留），并按“断开锁屏”设置安排锁屏——
+            // CloseConnectionPeer 会对每个控制端走 HandleServerControllerDisconnected。
+            CloseConnectionPeer("frontend-detached");
+            LOG_INFO("Frontend detached; closed remote sessions, host keeps listening");
           }
           if (op == "hello") {
             devices_.SetNativeCursorPolicy(message.value("privacy_on_connect", true),

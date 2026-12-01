@@ -178,4 +178,28 @@ std::string ReadUnattendedStatus() {
   }
   return status.dump(2);
 }
+
+bool RunningImageReplacedOnDisk() {
+  // The installer replaces the executable while the service keeps an older
+  // process image running (NTFS allows replacing a mapped file). Compare the
+  // file's write time with our own creation time: a file written well after we
+  // started means the running image is stale.
+  wchar_t path[32768]{};
+  const DWORD length = GetModuleFileNameW(nullptr, path, 32768);
+  if (length == 0 || length >= 32768) return false;
+  WIN32_FILE_ATTRIBUTE_DATA attribute{};
+  if (!GetFileAttributesExW(path, GetFileExInfoStandard, &attribute)) return false;
+  FILETIME created{}, exited{}, kernel{}, user{};
+  if (!GetProcessTimes(GetCurrentProcess(), &created, &exited, &kernel, &user))
+    return false;
+  ULARGE_INTEGER file_time{};
+  file_time.LowPart = attribute.ftLastWriteTime.dwLowDateTime;
+  file_time.HighPart = attribute.ftLastWriteTime.dwHighDateTime;
+  ULARGE_INTEGER process_time{};
+  process_time.LowPart = created.dwLowDateTime;
+  process_time.HighPart = created.dwHighDateTime;
+  // 10s margin so clock adjustments cannot trigger a spurious restart.
+  constexpr ULONGLONG kMargin100ns = 10ull * 10000000ull;
+  return file_time.QuadPart > process_time.QuadPart + kMargin100ns;
+}
 }  // namespace crossdesk

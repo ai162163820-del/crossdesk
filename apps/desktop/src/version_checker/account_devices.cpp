@@ -60,6 +60,11 @@ void ReadDeviceList(const nlohmann::json& parsed, DevicesResult* result) {
       Device device;
       device.id = item.value("device_id", "");
       device.name = item.value("name", "");
+      device.online = item.value("online", false);
+      device.platform = item.value("platform", "");
+      device.location = item.value("location", "");
+      device.ip = item.value("ip", "");
+      device.last_seen_at = item.value("last_seen_at", 0LL);
       if (!device.id.empty()) result->devices.push_back(std::move(device));
     }
   }
@@ -89,7 +94,13 @@ void BindLocalDevice(httplib::Client& client, const httplib::Headers& headers,
 void LoadDevices(httplib::Client& client, const httplib::Headers& headers,
                  const std::string& local_id, const std::string& local_name,
                  DevicesResult* result) {
-  auto list = client.Get("/api/account/devices", headers);
+  // 带上本机名：门户会把它更新到账号里这台设备的备注名（老数据也能刷新）。
+  std::string path = "/api/account/devices";
+  if (!local_id.empty() && !local_name.empty()) {
+    path += "?device_id=" + UrlEncode(local_id) +
+            "&device_name=" + UrlEncode(local_name);
+  }
+  auto list = client.Get(path, headers);
   if (!list) {
     result->error_code = DevicesResult::Error::network;
     return;
@@ -113,6 +124,32 @@ void LoadDevices(httplib::Client& client, const httplib::Headers& headers,
 }
 
 }  // namespace
+
+bool RenameDeviceWithSession(const std::string& session_token,
+                             const std::string& device_id,
+                             const std::string& name, std::string* error) {
+  if (session_token.empty() || device_id.empty()) {
+    if (error) *error = "missing arguments";
+    return false;
+  }
+  httplib::Client client(kPortalBase);
+  Configure(client);
+  httplib::Headers headers = {
+      {"Cookie", std::string(kSessionCookie) + session_token}};
+  const std::string form =
+      "device_id=" + UrlEncode(device_id) + "&name=" + UrlEncode(name);
+  auto response = client.Post("/api/account/devices/rename", headers, form,
+                              "application/x-www-form-urlencoded");
+  if (!response) {
+    if (error) *error = "network";
+    return false;
+  }
+  if (response->status != 200) {
+    if (error) *error = "status " + std::to_string(response->status);
+    return false;
+  }
+  return true;
+}
 
 DevicesResult FetchDevices(const std::string& email, const std::string& password,
                            const std::string& local_device_id,

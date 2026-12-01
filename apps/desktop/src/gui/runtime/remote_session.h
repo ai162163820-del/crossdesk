@@ -145,6 +145,15 @@ struct RemoteSession {
   // Transport callbacks publish changes; the UI thread persists history.
   std::atomic<bool> recent_connection_dirty_{false};
   bool rejoin_ = false;
+  // 掉线/切网后自动恢复：网络线程只置 requested，GUI 线程负责销毁会话并全新重建。
+  std::atomic<bool> auto_reconnect_allowed_{true};
+  std::atomic<bool> auto_reconnect_requested_{false};
+  // 连接计时：进入 Connecting/Gathering 时写入毫秒时间戳，连上或失败清零。
+  // GUI 线程用它做看门狗，避免"正在收集候选地址"无限挂住（切网后尤其常见）。
+  std::atomic<int64_t> connect_started_ms_{0};
+  // ICE 抖动容忍：Disconnected 不立刻拆会话，等 10 秒看能否自愈
+  // （下载打满链路时常见，秒级抖动不该断开重连）。
+  std::atomic<int64_t> disconnected_since_ms_{0};
   bool net_traffic_stats_button_pressed_ = false;
   bool enable_mouse_control_ = true;
   bool mouse_controller_is_started_ = false;

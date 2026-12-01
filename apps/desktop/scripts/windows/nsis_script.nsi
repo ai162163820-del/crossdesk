@@ -1,4 +1,4 @@
-; Set search path
+﻿; Set search path
 !addincludedir "${__FILEDIR__}"
 
 ; Installer initial constants
@@ -78,23 +78,19 @@ Section "MainSection"
     ; Check if CrossDesk is running
     StrCpy $1 "6glive-desk.exe"
     
+    ; 覆盖安装必须先结束客户端：slint_cpp.dll 等 DLL 被运行中的进程加载时无法覆盖。
     nsProcess::_FindProcess "$1"
     Pop $R0
-    ${If} $R0 = 0  ;
-        MessageBox MB_ICONQUESTION|MB_YESNO "CrossDesk is running. Do you want to close it and continue the installation?" IDYES closeApp IDNO cancelInstall
-    ${Else}
-        Goto installApp
+    ${If} $R0 = 0
+        MessageBox MB_ICONQUESTION|MB_YESNO|MB_DEFBUTTON2 \
+            "检测到 6glive desk 正在运行。$\r$\n$\r$\n继续安装会立即结束客户端，并中断当前远程会话（约 1-2 分钟）。$\r$\n无人值守机器建议在客户端里使用「检查更新」，它会在会话结束后自动安装。$\r$\n$\r$\n仍要继续安装吗？" \
+            IDYES installApp IDNO cancelInstall
     ${EndIf}
-
-closeApp:
-    nsProcess::_KillProcess "$1"
-    Pop $R0
-    Sleep 500
     Goto installApp
 
 cancelInstall:
     SetDetailsPrint both
-    MessageBox MB_ICONEXCLAMATION|MB_OK "Installation has been aborted."
+    MessageBox MB_ICONEXCLAMATION|MB_OK "安装已取消，客户端和远程会话均未受影响。"
     Abort
 
 installApp:
@@ -120,6 +116,11 @@ installApp:
     ; copies apps\desktop\resources\windows\usbmmidd_v2 into the release
     ; output directory after building crossdesk; its License.txt ships with it.
     File /r "..\..\..\..\build\windows\x64\release\usbmmidd_v2"
+
+    ; 兜底：万一安装过程中又被拉起一个旧实例，这里再清一次。
+    nsExec::ExecToLog 'taskkill /F /IM 6glive-desk.exe'
+    Pop $0
+    Delete "$INSTDIR\6glive-desk.exe.old"
 
     Call RegisterInstalledService
 
@@ -192,6 +193,7 @@ uninstallApp:
 
     ; Delete main executable and uninstaller
     Delete "$INSTDIR\6glive-desk.exe"
+    Delete "$INSTDIR\6glive-desk.exe.old"
     Delete "$INSTDIR\crossdesk_updater.exe"
     Delete "$INSTDIR\crossdesk_service.exe"
     Delete "$INSTDIR\crossdesk_session_helper.exe"
@@ -239,6 +241,7 @@ Function StopInstalledService
     DetailPrint "Stopping existing CrossDesk service"
     ExecWait '"$INSTDIR\6glive-desk.exe" --service-stop' $0
     ${If} $0 = 0
+        Call StopLeftoverProcesses
         Return
     ${EndIf}
 
@@ -252,6 +255,34 @@ stop_with_sc:
         Abort
     ${EndIf}
     Sleep 1500
+    Call StopLeftoverProcesses
+FunctionEnd
+
+; NTFS lets the installer replace a mapped executable, but any process that is
+; still running keeps the OLD image in memory. On 2026-11-28 an upgrade left the
+; SYSTEM unattended host running the previous build next to the new GUI, which
+; produced duplicate signaling logins and a "new GUI + old host" mismatch.
+; Stop both the SYSTEM host and any user GUI before copying files.
+Function StopLeftoverProcesses
+    ; 覆盖安装前必须结束所有加载了程序目录 DLL 的进程，否则会报
+    ; "无法打开要写入的文件 ...\slint_cpp.dll"。
+    DetailPrint "Closing leftover 6glive desk processes"
+    nsExec::ExecToLog 'taskkill /F /FI "USERNAME eq NT AUTHORITY\SYSTEM" /IM 6glive-desk.exe'
+    Pop $0
+    nsExec::ExecToLog 'taskkill /F /FI "USERNAME eq NT AUTHORITY\SYSTEM" /IM crossdesk_session_helper.exe'
+    Pop $0
+    nsExec::ExecToLog 'taskkill /F /IM crossdesk_session_helper.exe'
+    Pop $0
+    nsExec::ExecToLog 'taskkill /F /IM crossdesk_privacy_cursor_helper.exe'
+    Pop $0
+    nsExec::ExecToLog 'taskkill /F /IM crossdesk_updater.exe'
+    Pop $0
+    nsExec::ExecToLog 'taskkill /F /IM 6glive-desk.exe'
+    Pop $0
+    ; 上一次"改名安装"可能留下 .old，先清掉，避免旧进程被再次拉起。
+    Delete "$INSTDIR\6glive-desk.exe.old"
+    Sleep 1200
+    ClearErrors
 FunctionEnd
 
 Function RegisterInstalledService

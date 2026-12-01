@@ -222,7 +222,7 @@ void PeerEventHandler::OnReceiveDataBuffer(
     // their own demand. MiniRTC owns per-peer video/audio pause state.
     if (!previous || subscription->IsNewerThan(*previous)) {
       if (subscription->fps > 0)
-        accepted = MiniRtcUpdateVideoSettings(
+        accepted = MiniRtcUpdateVideoSettingsAsync(
                        bound_peer, wire_id.data(), wire_id.size(),
                        static_cast<MiniRtcVideoQuality>(subscription->quality),
                        subscription->frame_rate,
@@ -349,7 +349,7 @@ void PeerEventHandler::OnReceiveDataBuffer(
       return;
     const auto& settings = remote_action.vs;
     remote_action.vs.accepted =
-        MiniRtcUpdateVideoSettings(
+        MiniRtcUpdateVideoSettingsAsync(
             bound_peer, wire_id.data(), wire_id.size(),
             static_cast<MiniRtcVideoQuality>(settings.quality), settings.frame_rate,
             static_cast<MiniRtcVideoDegradationPreference>(settings.preference)) == 0;

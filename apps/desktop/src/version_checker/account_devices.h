@@ -15,6 +15,13 @@ namespace crossdesk::account {
 struct Device {
   std::string id;
   std::string name;
+  // 门户补充的设备画像：在线状态、系统、IP 与归属地（后端失败时为空）。
+  bool online = false;
+  std::string platform;
+  std::string location;
+  std::string ip;
+  // 门户记录的"最后一次看到在线"（Unix 秒，0 表示未知）。
+  long long last_seen_at = 0;
 };
 
 struct DevicesResult {
@@ -50,6 +57,11 @@ DevicesResult FetchDevices(const std::string& email, const std::string& password
 DevicesResult FetchDevicesWithSession(const std::string& session_token,
                                       const std::string& local_device_id = "",
                                       const std::string& local_device_name = "");
+
+// 客户端给设备改备注名（只影响自己账号里的这一台）。阻塞调用，需在工作线程执行。
+bool RenameDeviceWithSession(const std::string& session_token,
+                             const std::string& device_id,
+                             const std::string& name, std::string* error = nullptr);
 
 }  // namespace crossdesk::account
 

@@ -16,6 +16,10 @@ class PathManager {
  public:
   explicit PathManager(const std::string& app_name);
 
+  // 实际使用的数据目录名：旧名 CrossDesk 会被映射到品牌名 6glive desk，
+  // 并在首次启动时把旧目录内容复制过来（只复制不删除，失败就继续用旧的）。
+  std::string dir_name_;
+
   std::filesystem::path GetConfigPath();
 
   std::filesystem::path GetCachePath();

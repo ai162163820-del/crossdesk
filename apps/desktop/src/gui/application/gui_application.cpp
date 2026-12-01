@@ -25,6 +25,7 @@
 #include <nlohmann/json.hpp>
 #include <thread>
 #include "account_devices.h"
+#include "account_messages.h"
 #include "account_session.h"
 #include <optional>
 #include <random>
@@ -119,6 +120,20 @@
 
 namespace crossdesk {
 namespace {
+
+// 定义在文件后面的账号辅助区（同一个匿名命名空间），这里先声明供 Tick() 使用。
+// 把"最后在线"时间戳转成简短中文描述（离线设备展示用）。
+std::string DescribeLastSeen(bool online, long long timestamp) {
+  if (online || timestamp <= 0) return {};
+  const long long now = static_cast<long long>(std::time(nullptr));
+  const long long delta = std::max<long long>(0, now - timestamp);
+  if (delta < 60) return "刚刚在线";
+  if (delta < 3600) return "最后在线 " + std::to_string(delta / 60) + " 分钟前";
+  if (delta < 86400) return "最后在线 " + std::to_string(delta / 3600) + " 小时前";
+  return "最后在线 " + std::to_string(delta / 86400) + " 天前";
+}
+
+std::string LocalMachineName();
 
 using namespace std::chrono_literals;
 
@@ -2018,7 +2033,42 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
   });
   main->on_account_refresh([this] {
     // 面板刚打开：已登录就不打扰，未登录则尝试用保存的会话恢复。
+    // 记录时间，避免 Tick 的定期刷新立刻再发一次。
+    account_panel_refresh_ = std::chrono::steady_clock::now();
     if (!account_signed_in_) RefreshAccountSession();
+    // 打开面板即视为看到消息：把未读标记为已读。
+    MarkAccountMessagesRead();
+  });
+  main->on_account_inbox_refresh([this] {
+    // 点信封：拉一次最新消息，并把未读标记为已读。
+    MarkAccountMessagesRead();
+    RefreshAccountMessages();
+  });
+  main->on_account_rename_start([main](slint::SharedString id,
+                                       slint::SharedString name) {
+    main->set_account_rename_id(id);
+    main->set_account_rename_text(name);
+    main->set_account_rename_open(true);
+  });
+  main->on_account_rename_cancel([main] { main->set_account_rename_open(false); });
+  main->on_account_device_sort_next([this] {
+    if (!ui_) return;
+    account_device_sort_ = (account_device_sort_ + 1) % 3;
+    ui_->main->set_account_device_sort(account_device_sort_);
+    RebuildAccountDevices();
+  });
+  main->on_account_device_filter_next([this] {
+    if (!ui_) return;
+    account_device_filter_ = account_device_filter_ == 0 ? 1 : 0;
+    ui_->main->set_account_device_filter(account_device_filter_);
+    RebuildAccountDevices();
+  });
+  main->on_account_rename_submit([this] {
+    if (!ui_) return;
+    const std::string id(ui_->main->get_account_rename_id());
+    const std::string text(ui_->main->get_account_rename_text());
+    ui_->main->set_account_rename_open(false);
+    RenameAccountDevice(id, text);
   });
   main->on_account_sign_out([this] {
     // 退出登录必须删掉本地会话，否则下次启动又会自动登录。
@@ -2300,7 +2350,7 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
   main->on_open_manual_download([this] {
     const auto& latest = update_checker_->latest();
     OpenUrl(latest && !latest->download_url.empty() ? latest->download_url
-                                                   : "https://crossdesk.cn");
+                                                   : "https://desk.6glive.com");
   });
   main->on_open_download([this, main] {
 #if CROSSDESK_HAS_UPDATER
@@ -2323,6 +2373,18 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
     const auto& latest = update_checker_->latest();
     if (!updater_ || updater_->busy() || !latest ||
         !updater_->Available(latest->update_envelope)) return;
+    // 有远程会话时先不装：安装器会杀掉宿主进程，正在进行的会话会直接断掉
+    // （无人值守场景等于事故）。推迟到会话结束后再装。
+    if (HasActiveSession()) {
+      pending_update_install_ = true;
+      pending_update_envelope_ = latest->update_envelope;
+      LOG_INFO("Update deferred: remote session active");
+      for (const auto& window : {ui_->main, ui_->wall})
+        window->set_update_install_status(UiText(localization::Literal(
+            "远程会话进行中，结束后会自动安装更新",
+            localization::detail::ClampLanguageIndex(localization_language_index_))));
+      return;
+    }
     updater_->Start(latest->update_envelope);
     // Disable both windows immediately, before the next polling tick.
     for (const auto& window : {ui_->main, ui_->wall}) {
@@ -2338,7 +2400,7 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
     const std::string link(url);
     if (link.starts_with("https://")) OpenUrl(link);
   });
-  main->on_open_website([this] { OpenUrl("https://crossdesk.cn"); });
+  main->on_open_website([this] { OpenUrl("https://desk.6glive.com"); });
   main->on_open_feedback_github([this, main] {
     if (!OpenUrl("https://github.com/kunkundi/crossdesk/issues/new/choose")) {
       main->set_feedback_succeeded(false);
@@ -2807,6 +2869,35 @@ void GuiApplication::Tick() {
     account_session_restored_ = true;
     RefreshAccountSession();
   }
+  if (ui_ && account_machine_name_.empty()) {
+    // 胶囊里的本机名称：账号里没有这台设备的备注名时用机器名。
+    account_machine_name_ = LocalMachineName();
+    SyncAccountPanel();
+  }
+  if (ui_) {
+    // 胶囊左侧的在线指示：绿=已连接信令服务器，红=离线。只在变化时写 UI。
+    const bool online = signal_connected_.load();
+    if (!account_online_known_ || account_online_ != online) {
+      account_online_known_ = true;
+      account_online_ = online;
+      ui_->main->set_account_online(online);
+    }
+  }
+  // 面板打开期间定期重拉设备列表：另一台设备新绑定/改名后，本端面板不会
+  // 永远停在打开时的快照上。15 秒一次，且与手动登录互斥。
+  if (ui_ && ui_->main->get_account_open() && account_signed_in_ && !account_busy_ &&
+      std::chrono::steady_clock::now() - account_panel_refresh_ >=
+          std::chrono::seconds(15)) {
+    account_panel_refresh_ = std::chrono::steady_clock::now();
+    RefreshAccountSession();
+  }
+  // 站内消息：登录后首次拉取，之后每 5 分钟刷新一次。
+  if (ui_ && account_signed_in_ &&
+      (!account_messages_loaded_ ||
+       std::chrono::steady_clock::now() - account_messages_refresh_ >=
+           std::chrono::minutes(5))) {
+    RefreshAccountMessages();
+  }
 #ifdef _WIN32
   PollReceiveFolderDialog();
   TickLocalHost();
@@ -3155,6 +3246,16 @@ void GuiApplication::PollUpdateCheck() {
       status = (can_install ? localization::update_install_failed[language]
                             : localization::update_install_failed_manual[language]) +
                "\n" + updater_->error();
+    } else if (pending_update_install_) {
+      // 有远程会话时推迟安装：安装器一杀进程，正在跑的会话就断了。
+      status = localization::Literal("远程会话进行中，结束后会自动安装更新",
+                                     language);
+    }
+    if (pending_update_install_ && !HasActiveSession() && updater_ &&
+        !updater_->busy()) {
+      LOG_INFO("Deferred update starting (no active session)");
+      pending_update_install_ = false;
+      updater_->Start(pending_update_envelope_);
     }
     for (const auto& main : {ui_->main, ui_->wall}) {
       main->set_update_install_available(can_install);
@@ -3504,6 +3605,28 @@ void GuiApplication::HandleTempPasswordState() {
 }
 
 namespace {
+// 胶囊里显示的本机名称：优先用账号里这台设备的备注名，否则回落到机器名。
+std::string LocalMachineName() {
+#if defined(_WIN32)
+  wchar_t name[MAX_COMPUTERNAME_LENGTH + 1]{};
+  DWORD size = MAX_COMPUTERNAME_LENGTH + 1;
+  if (GetComputerNameW(name, &size) && size > 0) {
+    const int bytes = ::WideCharToMultiByte(CP_UTF8, 0, name, static_cast<int>(size),
+                                            nullptr, 0, nullptr, nullptr);
+    if (bytes > 0) {
+      std::string utf8(static_cast<size_t>(bytes), '\0');
+      ::WideCharToMultiByte(CP_UTF8, 0, name, static_cast<int>(size), utf8.data(),
+                            bytes, nullptr, nullptr);
+      return utf8;
+    }
+  }
+#else
+  char host[256]{};
+  if (::gethostname(host, sizeof(host)) == 0) return host;
+#endif
+  return {};
+}
+
 // 头像用账号邮箱的首个 UTF-8 字符，邮箱为空时返回空串（界面显示占位图标）。
 std::string AccountInitial(const std::string& email) {
   if (email.empty()) return {};
@@ -3551,13 +3674,24 @@ const char* AccountErrorName(crossdesk::account::DevicesResult::Error error) {
 void GuiApplication::SyncAccountPanel() {
   if (!ui_) return;
   const int language = localization::detail::ClampLanguageIndex(localization_language_index_);
+  // 未登录也按“免费版”展示：登录后显示账号的真实版本。
   const std::string& plan = account_signed_in_
       ? (account_plan_code_ == "pro" ? localization::account_plan_pro[language]
        : account_plan_code_ == "team" ? localization::account_plan_team[language]
        : localization::account_plan_free[language])
-      : localization::account_plan_none[language];
+      : localization::account_plan_free[language];
   ui_->main->set_account_plan_label(UiText(plan));
   ui_->main->set_account_signed_in(account_signed_in_);
+  ui_->main->set_account_plan_tier(
+      !account_signed_in_ ? 0
+                          : account_plan_code_ == "pro" ? 1
+                          : account_plan_code_ == "team" ? 2
+                                                         : 0);
+  // 胶囊：本机设备名（账号备注名优先，其次机器名）+ 在线状态。
+  const std::string& local_name =
+      account_local_bound_name_.empty() ? account_machine_name_ : account_local_bound_name_;
+  ui_->main->set_account_device_name(UiText(local_name));
+  ui_->main->set_account_online(signal_connected_.load());
   ui_->main->set_account_email_label(UiText(account_email_));
   ui_->main->set_account_initial(UiText(account_initial_));
   ui_->main->set_account_expiry_date(UiText(account_expiry_date_));
@@ -3576,7 +3710,14 @@ void GuiApplication::ApplyAccountResult(
     for (const auto& device : result.devices) {
       devices.push_back({UiText(device.id),
           UiText(device.name.empty() ? device.id : device.name),
-          !local_id.empty() && device.id == local_id});
+          !local_id.empty() && device.id == local_id, device.online,
+          UiText(device.platform), UiText(device.location), UiText(device.ip),
+          UiText(DescribeLastSeen(device.online, device.last_seen_at))});
+      // 账号里给这台机器起过备注名就优先用它，否则胶囊回落到机器名。
+      if (!local_id.empty() && device.id == local_id && !device.name.empty() &&
+          device.name != device.id) {
+        account_local_bound_name_ = device.name;
+      }
     }
   }
   std::string email_label = result.email.empty() ? fallback_email : result.email;
@@ -3588,8 +3729,27 @@ void GuiApplication::ApplyAccountResult(
       result.error_code == crossdesk::account::DevicesResult::Error::expired;
   std::string error_key = (error_name && !expired) ? error_name : "";
   const std::string plan_code = result.ok ? result.plan : std::string{};
+  // 内容不变时不重建模型：15 秒定期刷新不应把用户的列表滚动位置顶回顶部。
+  std::string snapshot;
+  for (const auto& device : devices) {
+    snapshot += std::string(device.id);
+    snapshot.push_back('\n');
+    snapshot += std::string(device.name);
+    snapshot.push_back(device.current ? '\x01' : '\x02');
+  }
+  const bool devices_changed = snapshot != account_devices_snapshot_;
+  if (devices_changed) account_devices_snapshot_ = snapshot;
+  int online_devices = 0;
+  for (const auto& device : devices)
+    if (device.online) ++online_devices;
+  std::vector<crossdesk::account::Device> raw_devices = result.devices;
+  const std::string raw_local_id = local_id;
   slint::invoke_from_event_loop([this, result_ok = result.ok,
                                     devices = std::move(devices),
+                                    devices_changed,
+                                    online_devices,
+                                    raw_devices = std::move(raw_devices),
+                                    raw_local_id,
                                     email = std::move(email_label),
                                     initial = std::move(initial),
                                     expiry = std::move(expiry),
@@ -3602,11 +3762,23 @@ void GuiApplication::ApplyAccountResult(
     account_initial_ = initial;
     account_expiry_date_ = expiry;
     account_error_key_ = error_key;
-    auto model = std::make_shared<slint::VectorModel<ui::AccountDevice>>();
-    for (const auto& device : devices) model->push_back(device);
-    ui_->main->set_account_devices(model);
+    if (devices_changed) {
+      account_devices_all_ = raw_devices;
+      account_local_id_ = raw_local_id;
+      RebuildAccountDevices();
+    }
+    ui_->main->set_account_online_devices(online_devices);
     account_busy_ = false;
     ui_->main->set_account_busy(false);
+    if (!result_ok) {
+      // 退出登录/会话失效：站内消息跟着清空，避免残留上一个账号的内容。
+      account_messages_.clear();
+      account_unread_ = 0;
+      account_messages_loaded_ = false;
+      auto empty = std::make_shared<slint::VectorModel<ui::AccountMessage>>();
+      ui_->main->set_account_messages(empty);
+      ui_->main->set_account_message_unread(0);
+    }
     // 登录成功后清空密码框，避免面板重新打开时留着明文。
     ui_->main->set_account_password_input(UiText(""));
     SyncAccountPanel();
@@ -3620,11 +3792,12 @@ void GuiApplication::RequestAccountDevices(const std::string& email,
   ui_->main->set_account_busy(true);
   ui_->main->set_account_status(UiText(""));
   const std::string local_id(client_id_);
+  const std::string local_name(account_machine_name_);
   const std::string session_path(account_session_path_);
-  // 本机 ID 同时作为备注名，登录即自动绑定
-  std::thread([this, email, password, local_id, session_path]() {
+  // 本机 ID 用于绑定，机器名作为备注名上报（门户会写回账号设备名）
+  std::thread([this, email, password, local_id, local_name, session_path]() {
     const auto result =
-        crossdesk::account::FetchDevices(email, password, local_id, local_id);
+        crossdesk::account::FetchDevices(email, password, local_id, local_name);
     // 会话 token 存在工作线程里落盘（DPAPI + 私有文件），不占用 UI 线程。
     if (result.ok && !result.session_token.empty())
       crossdesk::account::SaveSession(session_path, result.session_token);
@@ -3639,14 +3812,129 @@ void GuiApplication::RefreshAccountSession() {
   account_busy_ = true;
   ui_->main->set_account_busy(true);
   const std::string local_id(client_id_);
+  const std::string local_name(account_machine_name_);
   const std::string session_path(account_session_path_);
-  std::thread([this, token = stored.token, local_id, session_path]() {
+  std::thread([this, token = stored.token, local_id, local_name, session_path]() {
     const auto result = crossdesk::account::FetchDevicesWithSession(
-        token, local_id, local_id);
+        token, local_id, local_name);
     if (result.error_code == crossdesk::account::DevicesResult::Error::expired)
       crossdesk::account::ClearSession(session_path);
     ApplyAccountResult(result, {});
   }).detach();
+}
+
+void GuiApplication::RebuildAccountDevices() {
+  if (!ui_) return;
+  std::vector<ui::AccountDevice> rows;
+  rows.reserve(account_devices_all_.size());
+  for (const auto& device : account_devices_all_) {
+    if (account_device_filter_ == 1 && !device.online) continue;
+    rows.push_back({UiText(device.id),
+        UiText(device.name.empty() ? device.id : device.name),
+        !account_local_id_.empty() && device.id == account_local_id_,
+        device.online, UiText(device.platform), UiText(device.location),
+        UiText(device.ip),
+        UiText(DescribeLastSeen(device.online, device.last_seen_at))});
+  }
+  if (account_device_sort_ == 1) {
+    std::stable_sort(rows.begin(), rows.end(),
+                     [](const ui::AccountDevice& a, const ui::AccountDevice& b) {
+                       return std::string(a.name) < std::string(b.name);
+                     });
+  } else {
+    // 在线优先；同组内保持后端顺序（按最后在线）。
+    std::stable_sort(rows.begin(), rows.end(),
+                     [](const ui::AccountDevice& a, const ui::AccountDevice& b) {
+                       return a.online && !b.online;
+                     });
+  }
+  auto model = std::make_shared<slint::VectorModel<ui::AccountDevice>>();
+  for (const auto& row : rows) model->push_back(row);
+  ui_->main->set_account_devices(model);
+}
+
+void GuiApplication::RenameAccountDevice(const std::string& device_id,
+                                        const std::string& name) {
+  if (device_id.empty() || !ui_) return;
+  const auto stored = crossdesk::account::LoadSession(account_session_path_);
+  if (!stored.ok) return;
+  const std::string token = stored.token;
+  const std::string local_id(client_id_);
+  const std::string local_name(account_machine_name_);
+  std::thread([this, token, device_id, name, local_id, local_name]() {
+    std::string error;
+    if (!crossdesk::account::RenameDeviceWithSession(token, device_id, name,
+                                                     &error)) {
+      LOG_WARN("Rename device [{}] failed: {}", device_id, error);
+      return;
+    }
+    // 改完立刻刷新，列表里的名字即时更新。
+    const auto result = crossdesk::account::FetchDevicesWithSession(
+        token, local_id, local_name);
+    ApplyAccountResult(result, {});
+  }).detach();
+}
+
+void GuiApplication::RefreshAccountMessages() {
+  if (!ui_ || account_messages_busy_) return;
+  const auto stored = crossdesk::account::LoadSession(account_session_path_);
+  if (!stored.ok) return;
+  account_messages_busy_ = true;
+  account_messages_refresh_ = std::chrono::steady_clock::now();
+  std::thread([this, token = stored.token]() {
+    const auto result = crossdesk::account::FetchMessagesWithSession(token);
+    ApplyAccountMessages(result);
+  }).detach();
+}
+
+void GuiApplication::MarkAccountMessagesRead() {
+  if (!ui_ || account_unread_ <= 0) return;
+  const auto stored = crossdesk::account::LoadSession(account_session_path_);
+  if (!stored.ok) return;
+  std::thread([this, token = stored.token]() {
+    std::string error;
+    crossdesk::account::MarkMessagesRead(token, {}, &error);
+    const auto result = crossdesk::account::FetchMessagesWithSession(token);
+    ApplyAccountMessages(result);
+  }).detach();
+}
+
+void GuiApplication::ApplyAccountMessages(
+    const crossdesk::account::MessagesResult& result) {
+  if (!ui_) return;
+  std::vector<AccountMessageRow> rows;
+  int unread = 0;
+  if (result.ok) {
+    for (const auto& message : result.messages) {
+      AccountMessageRow row;
+      row.id = message.id;
+      row.title = message.title;
+      row.body = message.body;
+      row.level = message.level;
+      row.date = AccountExpiryDate(message.created_at);
+      row.read = message.read;
+      if (!row.read) ++unread;
+      rows.push_back(std::move(row));
+    }
+  } else if (result.error_code !=
+             crossdesk::account::MessagesResult::Error::session) {
+    // 网络/解析失败：保留上一次的列表，不把提示当错误弹给用户。
+    account_messages_busy_ = false;
+    return;
+  }
+  slint::invoke_from_event_loop([this, rows, unread]() {
+    if (!ui_) return;
+    account_messages_ = rows;
+    account_unread_ = unread;
+    account_messages_loaded_ = true;
+    account_messages_busy_ = false;
+    auto model = std::make_shared<slint::VectorModel<ui::AccountMessage>>();
+    for (const auto& row : rows)
+      model->push_back({UiText(row.title), UiText(row.body), UiText(row.date),
+                        !row.read});
+    ui_->main->set_account_messages(model);
+    ui_->main->set_account_message_unread(account_unread_);
+  });
 }
 
 void GuiApplication::HandlePasswordChangeResult() {
@@ -3978,7 +4266,12 @@ void GuiApplication::SyncMainWindow() {
     main->set_latest_version(UiText(latest_version_));
     main->set_release_name(UiText(release_name_));
     main->set_release_date(UiText(release_date_));
-    main->set_settings_session_active(HasActiveSession());
+    // 记录锁状态的变化，便于排查「设置不能编辑」到底是会话还在还是状态残留。
+    const bool settings_session_active = HasActiveSession();
+    if (ui_->main->get_settings_session_active() != settings_session_active) {
+      LOG_INFO("Settings lock changed: session_active={}", settings_session_active);
+    }
+    main->set_settings_session_active(settings_session_active);
   }
   if (show_offline_warning_window_) {
     ui_->main->set_offline_warning(UiText(offline_warning_text_));
@@ -4674,10 +4967,16 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
   const auto mode = props->traversal_mode_.load();
   const bool direct = mode == MiniRtcTraversalP2P &&
                       status == MiniRtcConnectionConnected;
-  stream->set_stats_connection_mode(UiText(mode == MiniRtcTraversalP2P
-      ? localization::connection_mode_direct[localization_language_index_]
+  // 中继时补一句原因：访客 Wi-Fi / 客户端隔离会让直连候选不可达，
+  // 这不是故障，避免用户误判。
+  const std::string mode_text =
+      mode == MiniRtcTraversalP2P
+          ? localization::connection_mode_direct[localization_language_index_]
       : mode == MiniRtcTraversalRelay
-          ? localization::connection_mode_relay[localization_language_index_] : "—"));
+          ? localization::connection_mode_relay[localization_language_index_] +
+                "（网络可能隔离设备，已自动中继）"
+          : "—";
+  stream->set_stats_connection_mode(UiText(mode_text));
   stream->set_stats_local_endpoint(UiText(direct ? net.local_endpoint : ""));
   std::string remote_endpoint = direct ? net.remote_endpoint : "";
   const auto& session = props->lan_session_;

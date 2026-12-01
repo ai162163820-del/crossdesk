@@ -222,6 +222,16 @@ struct ConnectionState {
     bool background = false;
   };
   std::unordered_map<std::string, PendingReconnect> pending_reconnects_;
+  // 掉线自动恢复：先彻底销毁会话，等几秒再全新建连（复用旧会话会让 ICE 卡住）。
+  struct RelaunchPlan {
+    std::string password;
+    bool remember_password = false;
+    bool background = false;
+    int attempts = 0;
+    std::chrono::steady_clock::time_point due{};
+  };
+  std::unordered_map<std::string, RelaunchPlan> relaunch_plans_;
+  static constexpr int kMaxRelaunchAttempts = 3;
 
   std::shared_mutex connection_status_mutex_;
   std::unordered_map<std::string, MiniRtcConnectionStatus> connection_status_;
