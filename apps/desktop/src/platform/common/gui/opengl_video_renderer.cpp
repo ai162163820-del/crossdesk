@@ -723,6 +723,20 @@ bool OpenGlVideoRenderer::Setup() {
   // Slint may fall back from GLES to a desktop core context. In that context
   // VAO 0, legacy luminance textures and legacy shader inputs are not usable.
   impl_->modern_gl = major >= 3;
+  // GLES2 老路径（textures=luminance, vao=0）在窗口模式下纹理直通会输出纯绿帧
+  // （Intel 核显 + ANGLE 实测复现），全屏正常。这里直接在老路径上放弃直通，
+  // 改走"解码→拷贝→上传"的软件呈现，画面正确、代价很小。
+  // 需要强制启用可用 CROSSDESK_FORCE_NATIVE_VIDEO=1。
+  if (!impl_->modern_gl) {
+    const char* force = std::getenv("CROSSDESK_FORCE_NATIVE_VIDEO");
+    const bool forced = force && (force[0] == '1' || force[0] == 'y' || force[0] == 'Y');
+    if (!forced) {
+      LOG_INFO("OpenGL NV12 underlay disabled on legacy GL path ({}), using software presentation",
+               version ? version : "unknown");
+      return false;
+    }
+    LOG_WARN("Native video forced on legacy GL path; windowed mode may show a green frame");
+  }
   if (impl_->modern_gl && !impl_->gl.LoadVertexArrayFunctions()) {
     LOG_WARN("OpenGL NV12 underlay unavailable: vertex array functions missing");
     return false;
