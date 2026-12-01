@@ -11,7 +11,8 @@ namespace crossdesk::path_manager {
 namespace {
 
 // 需要迁移的数据文件（相对各自根目录）。锁文件、日志、*.bak-* 一律不迁移。
-constexpr std::array<const char*, 11> kRoamingFiles = {
+// 注意：数组大小必须与条目数一致，否则剩余元素是 nullptr，拼路径时直接崩溃。
+constexpr std::array<const char*, 6> kRoamingFiles = {
     "lan/identity.json",
     "lan/certificate.pem",
     "lan/private-key.pem",
@@ -31,9 +32,9 @@ constexpr std::array<const char*, 6> kLocalFiles = {
 
 constexpr const char* kMarkerName = "migration-v2.json";
 
-void AppendMarkerLine(const std::filesystem::path& marker, const std::string& line) {
-  std::ofstream out(marker, std::ios::app);
-  if (out) out << line << '\n';
+void WriteMarker(const std::filesystem::path& marker, const std::string& line) {
+  // 标记文件也必须带私有 ACL，否则会破坏整个目录"仅当前用户可访问"的约束。
+  private_file::Write(marker, line + "\n");
 }
 
 bool SamePath(const std::filesystem::path& a, const std::filesystem::path& b) {
@@ -94,14 +95,14 @@ bool MigrateDataRoot(const std::filesystem::path& old_root,
   if (!CopyList(old_root, new_root, kLocalFiles, error)) return false;
 
   // 只有全部成功才写标记，保证失败后下次启动会重试。
+  // 标记文件只是"已迁移"的备忘：写不进去不应让整次迁移失败
+  // （文件已按私有 ACL 复制完成，重复迁移靠"目标已存在"同样成立）。
   try {
-    private_file::EnsureDirectory(new_root);
-    AppendMarkerLine(new_root / kMarkerName,
-                     std::string("{\"from\":\"") + old_root.string() +
-                         "\",\"to\":\"" + new_root.string() + "\"}");
+    WriteMarker(new_root / kMarkerName,
+                std::string("{\"from\":\"") + old_root.string() + "\",\"to\":\"" +
+                    new_root.string() + "\"}");
   } catch (const std::exception& exception) {
-    if (error) *error = std::string("marker: ") + exception.what();
-    return false;  // 标记写不了也不算成功
+    if (error) *error = std::string("marker(ignored): ") + exception.what();
   }
   return true;
 }

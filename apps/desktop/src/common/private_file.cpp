@@ -93,7 +93,10 @@ void Write(const std::filesystem::path& path, const std::string& text) {
   if (file == INVALID_HANDLE_VALUE)
     throw std::system_error(error, std::system_category(), "Cannot create private file");
   DWORD written = 0;
-  bool ok = WriteFile(file, text.data(), static_cast<DWORD>(text.size()),
+  // 空内容文件（例如 *.lock）里 std::string::data() 可能是 nullptr，
+  // 把 nullptr 交给 WriteFile 在部分环境下会访问冲突，这里统一兜底。
+  const char* buffer = text.empty() ? "" : text.data();
+  bool ok = WriteFile(file, buffer, static_cast<DWORD>(text.size()),
                       &written, nullptr) &&
             written == text.size() && FlushFileBuffers(file);
   error = ok ? ERROR_SUCCESS : GetLastError();
