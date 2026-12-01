@@ -32,8 +32,13 @@ bool GuiRuntime::HasActiveSession() {
     std::shared_lock lock(remote_sessions_mutex_);
     // 用 connection_established_ 而不是 was_connected_：后者连过一次就永远为 true，
     // 会话对象残留在表里会让「设置」里的连接/进程相关项被永久锁死。
+    // 必须"已建立 且 当前仍 Connected"：只连过一次、或已 Disconnected 的残留会话
+    // 会让更新被无限推迟（日志表现：反复 Update deferred: remote session active）。
     if (std::any_of(remote_sessions_.begin(), remote_sessions_.end(), [](const auto& entry) {
-          return entry.second->connection_established_ && !entry.second->closing_;
+          return entry.second && entry.second->connection_established_ &&
+                 !entry.second->closing_ &&
+                 entry.second->connection_status_.load() ==
+                     MiniRtcConnectionStatus::MiniRtcConnectionConnected;
         })) return true;
   }
   std::shared_lock lock(connection_status_mutex_);
