@@ -6,6 +6,8 @@
 #include <windows.h>
 #endif
 
+#include <algorithm>
+#include <cctype>
 #include <clocale>
 #include <cstdlib>
 #include <fstream>
@@ -43,6 +45,38 @@ namespace {
 constexpr const char* kBrandName = "6glive desk";
 // 旧品牌名：只用于一次性数据迁移。
 constexpr const char* kLegacyName = "CrossDesk";
+
+// 迁移开关：优先看环境变量，其次看旧目录下的 config.ini。
+// 环境变量在"服务拉起 GUI"这条链路上不可靠（子进程拿不到调用方的环境），
+// 配置文件才是 GUI / 宿主 / 子进程都能看到的唯一真源。
+bool MigrationEnabledFromConfigOrEnv() {
+  if (const char* env = std::getenv("CROSSDESK_DATA_MIGRATION");
+      env && (env[0] == '1' || env[0] == 'y' || env[0] == 'Y')) {
+    return true;
+  }
+  std::error_code ec;
+  const auto legacy_cache = platform::GetCachePath("CrossDesk");
+  std::ifstream config(legacy_cache / "config.ini");
+  if (!config) return false;
+  std::string line;
+  while (std::getline(config, line)) {
+    const auto eq = line.find('=');
+    if (eq == std::string::npos) continue;
+    std::string key = line.substr(0, eq);
+    std::string value = line.substr(eq + 1);
+    const auto trim = [](std::string& s) {
+      const auto not_space = [](unsigned char c) { return !std::isspace(c); };
+      s.erase(s.begin(), std::find_if(s.begin(), s.end(), not_space));
+      s.erase(std::find_if(s.rbegin(), s.rend(), not_space).base(), s.end());
+    };
+    trim(key);
+    trim(value);
+    if (key == "data_migration") {
+      return value == "1" || value == "true" || value == "yes";
+    }
+  }
+  return false;
+}
 
 // 迁移互斥：GUI 与服务宿主可能同时启动，避免两个进程同时迁移。
 class NamedMutex {
@@ -122,15 +156,12 @@ PathManager::PathManager(const std::string& app_name)
   // 诊断：确认构造时的名字与开关状态（迁移不生效时就看这一行）。
   LOG_INFO("PathManager: app_name=[{}] dir_name=[{}] migration_env={}",
            app_name_, dir_name_,
-           std::getenv("CROSSDESK_DATA_MIGRATION") ? std::getenv("CROSSDESK_DATA_MIGRATION") : "(unset)");
+           MigrationEnabledFromConfigOrEnv() ? "enabled" : "disabled");
   // 数据目录改名：默认关闭，设置 CROSSDESK_DATA_MIGRATION=1 才启用。
   // 迁移用 private_file::Read/Write 逐文件重写（新文件天生带私有 ACL），
   // 任一步失败就继续用旧目录，旧文件永不删除。
   if (dir_name_ == kLegacyName) {
-    const char* toggle = std::getenv("CROSSDESK_DATA_MIGRATION");
-    const bool enabled =
-        toggle && (toggle[0] == '1' || toggle[0] == 'y' || toggle[0] == 'Y');
-    if (enabled) {
+    if (MigrationEnabledFromConfigOrEnv()) {
       std::string error;
       const auto old_roaming = platform::GetConfigPath(kLegacyName);
       const auto old_local = platform::GetLogPath(kLegacyName).parent_path();
