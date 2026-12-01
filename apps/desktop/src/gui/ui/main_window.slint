@@ -415,6 +415,9 @@ export component MainWindow inherits Window {
     no-frame: root.custom-titlebar;
     background: root.wayland-titlebar ? transparent : white;
     default-font-size: ImGuiFontStyle.base;
+    // 显式指定中文可用字体族：部分 Windows 未装「简体补充字体」时，Slint 会
+    // 回退到日文字体，简体专用字（连/远/费）就变成方块。优先中文再回退。
+    default-font-family: "Microsoft YaHei UI";
 
     // Fixed role for this window instance; opening DeskHub creates another window.
     in property <bool> gallery-mode: false;
