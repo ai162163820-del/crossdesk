@@ -4481,7 +4481,10 @@ void GuiApplication::SyncConnectionDialog() {
                ? props->lan_session_->error
                : ConnectionStatusText(status, localization_language_index_);
   }
-  if (auth.retry_after > 0) {
+  // 冷却期内把"连接"按钮置灰：服务端此时根本不做密码校验，再点只会重复被拒，
+  // 用户还会以为是密码错。倒计时每秒刷新（retry_after 按剩余时间算）。
+  const bool cooling_down = auth.retry_after > 0;
+  if (cooling_down) {
     char retry_text[256];
     std::snprintf(retry_text, sizeof(retry_text),
         localization::connection_retry_after[localization_language_index_].c_str(),
@@ -4491,7 +4494,7 @@ void GuiApplication::SyncConnectionDialog() {
 
   dialog->set_connection_dialog_open(true);
   dialog->set_connection_status_text(UiText(text));
-  dialog->set_connection_pending(pending);
+  dialog->set_connection_pending(pending || cooling_down);
   dialog->set_connection_password_required(password_required);
   dialog->set_connection_validating(auth.validating);
   if (password_required && !auth.validating &&
