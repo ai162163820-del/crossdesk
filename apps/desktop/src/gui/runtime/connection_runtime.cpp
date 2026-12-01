@@ -506,9 +506,18 @@ void GuiRuntime::TickPendingLock() {
       return;
     }
   }
-  if (std::chrono::steady_clock::now() < pending_lock_deadline_) return;
+  const auto fired = std::chrono::steady_clock::now();
+  if (fired < pending_lock_deadline_) return;
   pending_lock_armed_ = false;
-  if (LockScreen()) LOG_INFO("Screen lock executed after the grace period");
+  // 记录"实际比计划晚了多少"：重负载下主循环会被拖，光看"执行了"分不清是
+  // 定时不准还是锁屏 API 慢。
+  const auto late_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+                           fired - pending_lock_deadline_)
+                           .count();
+  if (LockScreen()) {
+    LOG_INFO("Screen lock executed after the grace period (late by {} ms)",
+             late_ms);
+  }
 }
 
 void GuiRuntime::CloseAllRemoteSessions() {
