@@ -1,6 +1,7 @@
 #include "updater/update_controller.h"
 #include "updater/update_platform.h"
 #include "common/filesystem_utf8.h"
+#include "rd_log.h"
 
 #include <nlohmann/json.hpp>
 #include <stdexcept>
@@ -76,15 +77,24 @@ void Controller::Start(const std::string& envelope) {
   try {
     pending_ = std::async(std::launch::async, [this, envelope] {
       const auto application = ExecutablePath();
-      if (!SupportedInstallation(application)) throw std::runtime_error("Unsupported installation");
+      LOG_INFO("Update start: application={}", PathUtf8(application));
+      if (!SupportedInstallation(application)) {
+        LOG_WARN("Update rejected: installation not supported (registry InstallLocation missing)");
+        throw std::runtime_error("Unsupported installation");
+      }
+      LOG_INFO("Update verifying envelope (current={})", BuildVersion());
       const auto artifact = VerifyEnvelope(envelope, PublicKey(), PlatformKey(application), BuildVersion());
+      LOG_INFO("Update envelope ok: file={} url={}", artifact.filename, artifact.url);
       const auto job = PrivateDirectory();
+      LOG_INFO("Update job directory: {}", PathUtf8(job));
       try {
         WriteText(job / "request.json", nlohmann::json{
             {"application", PathUtf8(application)}, {"envelope", envelope},
             {"restart_arguments", RestartArguments()}}.dump());
+        LOG_INFO("Update downloading: {} -> {}", artifact.url, PathUtf8(job / artifact.filename));
         DownloadPackage(artifact, job / artifact.filename, progress_, cancel_);
         if (cancel_) throw std::runtime_error("Update cancelled");
+        LOG_INFO("Update downloaded: {} bytes", static_cast<long long>(progress_));
         // Relocate the coordinator so package installation can replace the
         // installed helper too. Its crypto/runtime dependencies are static.
         const auto helper = job / HelperPath(application).filename();
@@ -100,6 +110,7 @@ void Controller::Start(const std::string& envelope) {
       }
     });
   } catch (const std::exception& exception) {
+    LOG_WARN("Update failed: {}", exception.what());
     error_ = exception.what();
     state_ = State::Failed;
   }

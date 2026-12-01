@@ -1637,7 +1637,8 @@ export component MainWindow inherits Window {
             }
         }
         // 信封上的未读角标。
-        if !root.gallery-mode && root.account-message-unread > 0: Rectangle {
+        // 角标合并账号消息与全服公告的未读数：用户只需要看一个数字。
+        if !root.gallery-mode && (root.account-message-unread + root.announcement-unread) > 0: Rectangle {
             x: account-inbox-button.x + account-inbox-button.width - self.width + 3px;
             y: account-inbox-button.y - 4px;
             width: max(15px, inbox-unread-label.preferred-width + 8px);
@@ -4535,6 +4536,33 @@ export component MainWindow inherits Window {
                                     font-size: 10px;
                                 }
                             }
+                        }
+                    }
+                }
+                // 全服公告并入同一个入口，避免菜单里再有一个"消息"。
+                if root.announcement-total > 0: HorizontalLayout {
+                    height: 28px;
+                    vertical-stretch: 0;
+                    Text {
+                        vertical-stretch: 1;
+                        text: MessageStrings.messages + (root.announcement-unread > 0
+                            ? " · " + root.announcement-unread : "");
+                        color: WorkbenchStyle.accent;
+                        font-size: 12px;
+                        vertical-alignment: center;
+                    }
+                    Text {
+                        text: "›";
+                        color: WorkbenchStyle.accent;
+                        font-size: 14px;
+                        vertical-alignment: center;
+                    }
+                    announcement-link-touch := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => {
+                            root.account-inbox-open = false;
+                            root.messages-open = true;
+                            root.refresh-announcements();
                         }
                     }
                 }
