@@ -5,9 +5,9 @@
 !define PRODUCT_NAME "6glive desk"
 !define PRODUCT_VERSION "${VERSION}"
 !define PRODUCT_VERSION_NUMERIC "${VERSION_NUMERIC}"
-!define PRODUCT_PUBLISHER "CrossDesk"
-!define PRODUCT_WEB_SITE "https://www.crossdesk.cn/"
-!define APP_NAME "CrossDesk"
+!define PRODUCT_PUBLISHER "6gliveDesk"
+!define PRODUCT_WEB_SITE "https://desk.6glive.com/"
+!define APP_NAME "6gliveDesk"
 !define UNINSTALL_REG_KEY "CrossDesk"
 !define PRODUCT_SERVICE_NAME "CrossDeskService"
 
@@ -58,10 +58,10 @@ FunctionEnd
 Name "${PRODUCT_NAME} ${PRODUCT_VERSION}"
 OutFile "6glive-desk-win-x64-v${PRODUCT_VERSION}.exe"
 VIProductVersion "${PRODUCT_VERSION_NUMERIC}"
-VIAddVersionKey /LANG=2052 "CompanyName" "CrossDesk"
-VIAddVersionKey /LANG=2052 "FileDescription" "CrossDesk Installer"
+VIAddVersionKey /LANG=2052 "CompanyName" "6gliveDesk"
+VIAddVersionKey /LANG=2052 "FileDescription" "6gliveDesk Installer"
 VIAddVersionKey /LANG=2052 "FileVersion" "${PRODUCT_VERSION}"
-VIAddVersionKey /LANG=2052 "LegalCopyright" "Copyright (C) CrossDesk contributors"
+VIAddVersionKey /LANG=2052 "LegalCopyright" "Copyright (C) 6gliveDesk"
 VIAddVersionKey /LANG=2052 "OriginalFilename" "crossdesk-win-x64-${PRODUCT_VERSION}.exe"
 VIAddVersionKey /LANG=2052 "ProductName" "${PRODUCT_NAME}"
 VIAddVersionKey /LANG=2052 "ProductVersion" "${PRODUCT_VERSION}"
@@ -75,7 +75,7 @@ Section "MainSection"
     ${If} $UpdateMode = 1
         Goto installApp
     ${EndIf}
-    ; Check if CrossDesk is running
+    ; Check if 6gliveDesk is running
     StrCpy $1 "6glive-desk.exe"
     
     ; 覆盖安装必须先结束客户端：slint_cpp.dll 等 DLL 被运行中的进程加载时无法覆盖。
@@ -130,9 +130,9 @@ installApp:
     ExecWait '"$INSTDIR\6glive-desk.exe" --autostart-migrate' $0
     ${If} ${Errors}
     ${OrIf} $0 != 0
-        DetailPrint "CrossDesk will retry auto-start migration on the next launch."
+        DetailPrint "6gliveDesk will retry auto-start migration on the next launch."
         IfSilent +2
-        MessageBox MB_ICONEXCLAMATION|MB_OK "CrossDesk will retry auto-start migration when you next open it."
+        MessageBox MB_ICONEXCLAMATION|MB_OK "6gliveDesk will retry auto-start migration when you next open it."
     ${EndIf}
 
     ; Write uninstall information
@@ -159,13 +159,13 @@ Section -AdditionalIcons
 SectionEnd
 
 Section "Uninstall"
-    ; Check if CrossDesk is running
+    ; Check if 6gliveDesk is running
     StrCpy $1 "6glive-desk.exe"
     
     nsProcess::_FindProcess "$1"
     Pop $R0
     ${If} $R0 = 0
-        MessageBox MB_ICONQUESTION|MB_YESNO "CrossDesk is running. Do you want to close it and uninstall?" IDYES closeApp IDNO cancelUninstall
+        MessageBox MB_ICONQUESTION|MB_YESNO "6gliveDesk is running. Do you want to close it and uninstall?" IDYES closeApp IDNO cancelUninstall
     ${Else}
         Goto uninstallApp
     ${EndIf}
@@ -186,7 +186,7 @@ uninstallApp:
     ExecWait '"$INSTDIR\6glive-desk.exe" --autostart-uninstall' $0
     ${If} ${Errors}
     ${OrIf} $0 != 0
-        MessageBox MB_ICONEXCLAMATION|MB_OK "Could not remove CrossDesk auto-start. Remove any remaining CrossDesk Autostart tasks in Task Scheduler."
+        MessageBox MB_ICONEXCLAMATION|MB_OK "Could not remove 6gliveDesk auto-start. Remove any remaining 6gliveDesk Autostart tasks in Task Scheduler."
     ${EndIf}
     Call un.UnregisterInstalledService
     Call un.RemoveUsbmmiddDriver
@@ -238,7 +238,7 @@ Function StopInstalledService
     IfFileExists "$INSTDIR\6glive-desk.exe" 0 stop_with_sc
     IfFileExists "$INSTDIR\crossdesk_service.exe" 0 stop_with_sc
 
-    DetailPrint "Stopping existing CrossDesk service"
+    DetailPrint "Stopping existing 6gliveDesk service"
     ExecWait '"$INSTDIR\6glive-desk.exe" --service-stop' $0
     ${If} $0 = 0
         Call StopLeftoverProcesses
@@ -246,12 +246,12 @@ Function StopInstalledService
     ${EndIf}
 
 stop_with_sc:
-    DetailPrint "Stopping existing CrossDesk service via Service Control Manager"
+    DetailPrint "Stopping existing 6gliveDesk service via Service Control Manager"
     ExecWait '"$SYSDIR\sc.exe" stop ${PRODUCT_SERVICE_NAME}' $0
     ${If} $0 != 0
     ${AndIf} $0 != 1060
     ${AndIf} $0 != 1062
-        MessageBox MB_ICONSTOP|MB_OK "Failed to stop the existing CrossDesk service. The installation will be aborted."
+        MessageBox MB_ICONSTOP|MB_OK "Failed to stop the existing 6gliveDesk service. The installation will be aborted."
         Abort
     ${EndIf}
     Sleep 1500
@@ -290,10 +290,10 @@ Function RegisterInstalledService
     IfFileExists "$INSTDIR\crossdesk_service.exe" 0 missing_service_binary
     IfFileExists "$INSTDIR\crossdesk_session_helper.exe" 0 missing_service_binary
 
-    DetailPrint "Registering CrossDesk service"
+    DetailPrint "Registering 6gliveDesk service"
     ExecWait '"$INSTDIR\6glive-desk.exe" --service-install' $0
     ${If} $0 != 0
-        MessageBox MB_ICONSTOP|MB_OK "Failed to register the CrossDesk service. The installation will be aborted."
+        MessageBox MB_ICONSTOP|MB_OK "Failed to register the 6gliveDesk service. The installation will be aborted."
         Abort
     ${EndIf}
 
@@ -308,12 +308,12 @@ Function RegisterInstalledService
             MessageBox MB_ICONEXCLAMATION|MB_OK "Could not restart the unattended host. Run 6glive-desk.exe --service-start from an administrator terminal."
         ${EndIf}
     ${EndIf}
-    DetailPrint "CrossDesk service registered"
+    DetailPrint "6gliveDesk service registered"
 
     Return
 
 missing_service_binary:
-    MessageBox MB_ICONSTOP|MB_OK "CrossDesk service files are missing from the installer package. The installation will be aborted."
+    MessageBox MB_ICONSTOP|MB_OK "6gliveDesk service files are missing from the installer package. The installation will be aborted."
     Abort
 FunctionEnd
 
@@ -324,10 +324,10 @@ Function un.UnregisterInstalledService
     SetRegView 32
     IfFileExists "$INSTDIR\6glive-desk.exe" 0 unregister_with_sc
 
-    DetailPrint "Stopping CrossDesk service"
+    DetailPrint "Stopping 6gliveDesk service"
     ExecWait '"$INSTDIR\6glive-desk.exe" --service-stop' $0
     ${If} $0 = 0
-        DetailPrint "Removing CrossDesk service"
+        DetailPrint "Removing 6gliveDesk service"
         ExecWait '"$INSTDIR\6glive-desk.exe" --service-uninstall' $0
         ${If} $0 = 0
             Return
@@ -335,12 +335,12 @@ Function un.UnregisterInstalledService
     ${EndIf}
 
 unregister_with_sc:
-    DetailPrint "Removing CrossDesk service via Service Control Manager"
+    DetailPrint "Removing 6gliveDesk service via Service Control Manager"
     ExecWait '"$SYSDIR\sc.exe" stop ${PRODUCT_SERVICE_NAME}' $0
     ${If} $0 != 0
     ${AndIf} $0 != 1060
     ${AndIf} $0 != 1062
-        MessageBox MB_ICONSTOP|MB_OK "Failed to stop the CrossDesk service. Uninstall will be aborted."
+        MessageBox MB_ICONSTOP|MB_OK "Failed to stop the 6gliveDesk service. Uninstall will be aborted."
         Abort
     ${EndIf}
     Sleep 1500
@@ -348,7 +348,7 @@ unregister_with_sc:
     ExecWait '"$SYSDIR\sc.exe" delete ${PRODUCT_SERVICE_NAME}' $0
     ${If} $0 != 0
     ${AndIf} $0 != 1060
-        MessageBox MB_ICONSTOP|MB_OK "Failed to remove the CrossDesk service. Uninstall will be aborted."
+        MessageBox MB_ICONSTOP|MB_OK "Failed to remove the 6gliveDesk service. Uninstall will be aborted."
         Abort
     ${EndIf}
 FunctionEnd
