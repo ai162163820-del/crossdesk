@@ -254,10 +254,10 @@ static int ExitForExistingInstance(
       std::cerr << error << '\n';
 #ifdef _WIN32
       MessageBoxW(nullptr,
-                  L"六季远程 已在运行，但无法找到它的窗口。"
+                  L"6gliveDesk 已在运行，但无法找到它的窗口。"
                   L"activated.\n\nIt may still be starting or be running in "
                   L"another Windows session. Please check the system tray.",
-                  L"六季远程", MB_OK | MB_ICONINFORMATION | MB_SETFOREGROUND);
+                  L"6gliveDesk", MB_OK | MB_ICONINFORMATION | MB_SETFOREGROUND);
 #endif
     }
   }

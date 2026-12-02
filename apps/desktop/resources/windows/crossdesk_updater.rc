@@ -1,5 +1,5 @@
 1 24 "crossdesk_updater.manifest"
 IDI_ICON1 ICON "crossdesk.ico"
-#define CROSSDESK_FILE_DESCRIPTION "六季远程 更新程序"
+#define CROSSDESK_FILE_DESCRIPTION "6gliveDesk 更新程序"
 #define CROSSDESK_ORIGINAL_FILENAME "crossdesk_updater.exe"
 #include "version_info.rcinc"

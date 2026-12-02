@@ -1,4 +1,4 @@
-#define CROSSDESK_FILE_DESCRIPTION "六季远程 屏幕捕获插件"
+#define CROSSDESK_FILE_DESCRIPTION "6gliveDesk 屏幕捕获插件"
 #define CROSSDESK_ORIGINAL_FILENAME "wgc_plugin.dll"
 #define CROSSDESK_FILE_TYPE VFT_DLL
 

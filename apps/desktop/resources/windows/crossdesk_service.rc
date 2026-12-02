@@ -1,4 +1,4 @@
-#define CROSSDESK_FILE_DESCRIPTION "六季远程 服务"
+#define CROSSDESK_FILE_DESCRIPTION "6gliveDesk 服务"
 #define CROSSDESK_ORIGINAL_FILENAME "crossdesk_service.exe"
 
 #include "version_info.rcinc"

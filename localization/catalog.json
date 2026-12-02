@@ -14629,6 +14629,20 @@
       "pt-BR": "Attach the exported ZIP archive on the feedback page so we can investigate.",
       "tr": "Attach the exported ZIP archive on the feedback page so we can investigate.",
       "he": "Attach the exported ZIP archive on the feedback page so we can investigate."
+    },
+    "将6gliveDesk、MiniRTC 日志和基本版本信息保存为 ZIP 文件。": {
+      "zh-Hans": "将6gliveDesk、MiniRTC 日志和基本版本信息保存为 ZIP 文件。",
+      "zh-Hant": "将6gliveDesk、MiniRTC 日志和基本版本信息保存为 ZIP 文件。",
+      "en": "Save 6gliveDesk and MiniRTC logs with basic version information as a ZIP file.",
+      "ru": "Save 6gliveDesk and MiniRTC logs with basic version information as a ZIP file.",
+      "ja": "Save 6gliveDesk and MiniRTC logs with basic version information as a ZIP file.",
+      "ko": "Save 6gliveDesk and MiniRTC logs with basic version information as a ZIP file.",
+      "de": "Save 6gliveDesk and MiniRTC logs with basic version information as a ZIP file.",
+      "fr": "Save 6gliveDesk and MiniRTC logs with basic version information as a ZIP file.",
+      "es": "Save 6gliveDesk and MiniRTC logs with basic version information as a ZIP file.",
+      "pt-BR": "Save 6gliveDesk and MiniRTC logs with basic version information as a ZIP file.",
+      "tr": "Save 6gliveDesk and MiniRTC logs with basic version information as a ZIP file.",
+      "he": "Save 6gliveDesk and MiniRTC logs with basic version information as a ZIP file."
     }
   },
   "desktop": {

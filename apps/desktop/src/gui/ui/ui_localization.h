@@ -81,7 +81,7 @@ inline int ApplyMainWindowStrings(
   feedback.set_github(Text(localization::Literal("前往门户提交反馈", language)));
   feedback.set_github_hint(Text(localization::Literal("在浏览器中打开反馈页，报告问题或提出改进建议。", language)));
   feedback.set_export(Text(localization::Literal("导出诊断日志", language)));
-  feedback.set_export_hint(Text(localization::Literal("将六季远程、MiniRTC 日志和基本版本信息保存为 ZIP 文件。", language)));
+  feedback.set_export_hint(Text(localization::Literal("将6gliveDesk、MiniRTC 日志和基本版本信息保存为 ZIP 文件。", language)));
   feedback.set_exporting(Text(localization::Literal("正在导出…", language)));
   feedback.set_attachment_hint(Text(localization::Literal("可在反馈页附上导出的 ZIP 日志包，便于我们排查问题。", language)));
   feedback.set_close(Text(localization::message_close[language]));
