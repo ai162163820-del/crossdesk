@@ -14573,6 +14573,62 @@
       "pt-BR": "E-mail ou senha incorretos",
       "tr": "E-posta veya parola hatalı",
       "he": "הדוא״ל או הסיסמה שגויים"
+    },
+    "前往门户提交反馈": {
+      "zh-Hans": "前往门户提交反馈",
+      "zh-Hant": "前往门户提交反馈",
+      "en": "Open the feedback page",
+      "ru": "Open the feedback page",
+      "ja": "Open the feedback page",
+      "ko": "Open the feedback page",
+      "de": "Open the feedback page",
+      "fr": "Open the feedback page",
+      "es": "Open the feedback page",
+      "pt-BR": "Open the feedback page",
+      "tr": "Open the feedback page",
+      "he": "Open the feedback page"
+    },
+    "在浏览器中打开反馈页，报告问题或提出改进建议。": {
+      "zh-Hans": "在浏览器中打开反馈页，报告问题或提出改进建议。",
+      "zh-Hant": "在浏览器中打开反馈页，报告问题或提出改进建议。",
+      "en": "Opens our feedback page in your browser to report a problem or suggest an improvement.",
+      "ru": "Opens our feedback page in your browser to report a problem or suggest an improvement.",
+      "ja": "Opens our feedback page in your browser to report a problem or suggest an improvement.",
+      "ko": "Opens our feedback page in your browser to report a problem or suggest an improvement.",
+      "de": "Opens our feedback page in your browser to report a problem or suggest an improvement.",
+      "fr": "Opens our feedback page in your browser to report a problem or suggest an improvement.",
+      "es": "Opens our feedback page in your browser to report a problem or suggest an improvement.",
+      "pt-BR": "Opens our feedback page in your browser to report a problem or suggest an improvement.",
+      "tr": "Opens our feedback page in your browser to report a problem or suggest an improvement.",
+      "he": "Opens our feedback page in your browser to report a problem or suggest an improvement."
+    },
+    "将六季远程、MiniRTC 日志和基本版本信息保存为 ZIP 文件。": {
+      "zh-Hans": "将六季远程、MiniRTC 日志和基本版本信息保存为 ZIP 文件。",
+      "zh-Hant": "将六季远程、MiniRTC 日志和基本版本信息保存为 ZIP 文件。",
+      "en": "Save 六季远程 and MiniRTC logs with basic version information as a ZIP file.",
+      "ru": "Save 六季远程 and MiniRTC logs with basic version information as a ZIP file.",
+      "ja": "Save 六季远程 and MiniRTC logs with basic version information as a ZIP file.",
+      "ko": "Save 六季远程 and MiniRTC logs with basic version information as a ZIP file.",
+      "de": "Save 六季远程 and MiniRTC logs with basic version information as a ZIP file.",
+      "fr": "Save 六季远程 and MiniRTC logs with basic version information as a ZIP file.",
+      "es": "Save 六季远程 and MiniRTC logs with basic version information as a ZIP file.",
+      "pt-BR": "Save 六季远程 and MiniRTC logs with basic version information as a ZIP file.",
+      "tr": "Save 六季远程 and MiniRTC logs with basic version information as a ZIP file.",
+      "he": "Save 六季远程 and MiniRTC logs with basic version information as a ZIP file."
+    },
+    "可在反馈页附上导出的 ZIP 日志包，便于我们排查问题。": {
+      "zh-Hans": "可在反馈页附上导出的 ZIP 日志包，便于我们排查问题。",
+      "zh-Hant": "可在反馈页附上导出的 ZIP 日志包，便于我们排查问题。",
+      "en": "Attach the exported ZIP archive on the feedback page so we can investigate.",
+      "ru": "Attach the exported ZIP archive on the feedback page so we can investigate.",
+      "ja": "Attach the exported ZIP archive on the feedback page so we can investigate.",
+      "ko": "Attach the exported ZIP archive on the feedback page so we can investigate.",
+      "de": "Attach the exported ZIP archive on the feedback page so we can investigate.",
+      "fr": "Attach the exported ZIP archive on the feedback page so we can investigate.",
+      "es": "Attach the exported ZIP archive on the feedback page so we can investigate.",
+      "pt-BR": "Attach the exported ZIP archive on the feedback page so we can investigate.",
+      "tr": "Attach the exported ZIP archive on the feedback page so we can investigate.",
+      "he": "Attach the exported ZIP archive on the feedback page so we can investigate."
     }
   },
   "desktop": {
