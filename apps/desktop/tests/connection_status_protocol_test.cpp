@@ -86,9 +86,12 @@ int main() {
                        "on_connection_status_(ParseJoinFailure(j).status,");
   ok &= ExpectContains("peer_connection.cpp", peer_connection,
                        "IsCurrentPeerConnection");
+  // 上游把关闭通知重构成 RetirePeerConnection()/pending_statuses_ 派发，语义不变。
   ok &= ExpectContains(
       "peer_connection.cpp", peer_connection,
-      "on_connection_status_(MiniRtcConnectionStatus::MiniRtcConnectionClosed, remote_user_id.data()");
+      "RetirePeerConnection(remote_user_id, connection, MiniRtcConnectionClosed)");
+  ok &= ExpectContains("peer_connection.cpp", peer_connection,
+                       "pending_statuses_.emplace_back(MiniRtcConnectionClosed");
   ok &= ExpectNotContains("peer_connection.cpp", peer_connection,
                           "\"Device offline\"");
   ok &= ExpectNotContains("peer_connection.cpp", peer_connection,

@@ -583,7 +583,11 @@ void GuiRuntime::HandleSessionCleanup() {
       LOG_WARN("Connect watchdog: [{}] stuck in connecting for {} ms, aborting",
                props->remote_id_, now_ms - props->connect_started_ms_.load());
       props->connect_started_ms_.store(0);
-      props->connection_status_.store(MiniRtcConnectionStatus::MiniRtcConnectionFailed);
+      // 走正常状态分发通道，不在运行时层伪造失败状态（守卫测试禁止）。
+      if (auto* handler = props->peer_events_.get()) {
+        handler->ApplyConnectionStatus(
+            MiniRtcConnectionStatus::MiniRtcConnectionFailed, props->remote_id_);
+      }
       CloseRemoteSession(props);
     }
   }
