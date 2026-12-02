@@ -1322,7 +1322,7 @@ int GuiApplication::Run(bool login_launch) {
       platform::WindowsRuntimeDaemon::Instance().Shutdown(false);
       if (!login_launch) {
         std::wstring text =
-            L"CrossDesk could not attach to the shared machine identity.\n\n";
+            L"六季远程 无法附加共享的机器身份。\n\n";
         if (!identity_error.empty()) {
           const int needed = MultiByteToWideChar(
               CP_UTF8, 0, identity_error.data(),
@@ -1336,7 +1336,7 @@ int GuiApplication::Run(bool login_launch) {
           }
         }
         text += L"Correct the reported problem, then open CrossDesk again.";
-        MessageBoxW(nullptr, text.c_str(), L"CrossDesk",
+        MessageBoxW(nullptr, text.c_str(), L"六季远程",
                     MB_OK | MB_ICONERROR | MB_SETFOREGROUND);
       }
       return -1;
@@ -1748,15 +1748,15 @@ void GuiApplication::InitializeSystemTray() {
   ui_->tray = std::make_unique<WinTray>(
       std::move(show_window), std::move(hide_window),
       std::move(open_settings), std::move(exit_app), LoadSlintTrayIcon(),
-      L"CrossDesk", localization_language_index_);
+      L"六季远程", localization_language_index_);
 #elif defined(__APPLE__)
   ui_->tray = std::make_unique<MacTray>(
       std::move(show_window), std::move(hide_window), std::move(open_settings),
-      std::move(exit_app), "CrossDesk", localization_language_index_);
+      std::move(exit_app), "六季远程", localization_language_index_);
 #elif defined(__OHOS__)
   ui_->tray = std::make_unique<HarmonyTray>(
       std::move(show_window), std::move(hide_window), std::move(open_settings),
-      std::move(exit_app), "CrossDesk", localization_language_index_);
+      std::move(exit_app), "六季远程", localization_language_index_);
 #elif (defined(__linux__) && !defined(__OHOS__))
   ui_->tray = std::make_unique<LinuxTray>(
       std::move(show_window), std::move(hide_window),
