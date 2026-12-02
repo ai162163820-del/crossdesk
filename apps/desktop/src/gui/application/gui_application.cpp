@@ -2401,11 +2401,16 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
     if (link.starts_with("https://")) OpenUrl(link);
   });
   main->on_open_website([this] { OpenUrl("https://desk.6glive.com"); });
+  // 「反馈与建议」接入自家门户，并带上设备 ID 与版本号，方便后台定位。
   main->on_open_feedback_github([this, main] {
-    if (!OpenUrl("https://github.com/kunkundi/crossdesk/issues/new/choose")) {
+    std::string url = "https://desk.6glive.com/feedback?source=client";
+    const auto device_id = settings_.ActiveIdentity();
+    if (!device_id.empty()) url += "&device_id=" + device_id;
+    url += "&client_version=" + std::string(CROSSDESK_VERSION);
+    if (!OpenUrl(url)) {
       main->set_feedback_succeeded(false);
       main->set_feedback_status(UiText(localization::Literal(
-          "无法打开浏览器，请访问 GitHub 项目页面。", localization_language_index_)));
+          "无法打开浏览器，请访问 desk.6glive.com/feedback。", localization_language_index_)));
     }
   });
   main->on_export_diagnostic_logs([this] { ExportDiagnosticLogs(); });
