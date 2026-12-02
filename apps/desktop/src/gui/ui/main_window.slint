@@ -1541,21 +1541,23 @@ export component MainWindow inherits Window {
                 padding-left: 8px;
                 padding-right: 11px;
                 spacing: 6px;
-                // 徽章图标：深色圆底 + 白色对勾。用矢量画对勾，保证与文字垂直居中。
+                // 徽章图标：付费等级用钻石（与专业版一致），免费/未登录用灰点。
                 Rectangle {
                     width: 16px;
                     height: 16px;
-                    border-radius: 8px;
-                    background: root.account-plan-tier > 0 ? #7a5320 : #94a3b8;
+                    border-radius: root.account-plan-tier > 0 ? 0px : 8px;
+                    background: transparent;
                     Path {
                         width: parent.width;
                         height: parent.height;
                         viewbox-width: 16;
                         viewbox-height: 16;
-                        commands: "M 4.6 8.2 L 6.9 10.5 L 11.4 5.6";
-                        stroke: white;
-                        stroke-width: 1.7px;
-                        fill: transparent;
+                        // 钻石：上宽下尖，中间一道横切线
+                        commands: "M 8 2.4 L 13.6 7.2 L 8 13.6 L 2.4 7.2 Z M 2.4 7.2 L 13.6 7.2";
+                        stroke: root.account-plan-tier > 0 ? #7a5320 : #94a3b8;
+                        stroke-width: 1.6px;
+                        fill: root.account-plan-tier > 0 ? #7a5320 : #94a3b8;
+                        fill-rule: evenodd;
                     }
                 }
                 Text {
