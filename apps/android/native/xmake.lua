@@ -18,4 +18,5 @@ target("crossdesk_android")
     add_includedirs("../../../deps/submodules/minirtc/src/api", "../../../libs/wire/include")
     add_syslinks("android", "log")
     add_shflags("-Wl,-z,max-page-size=16384", "-Wl,-z,common-page-size=16384", {force = true})
-    set_targetdir("../app/build/native/arm64-v8a")
+    -- 输出目录按目标架构区分，避免 v7a 构建覆盖 64 位库
+set_targetdir("../app/build/native/" .. (is_arch("armeabi-v7a") and "armeabi-v7a" or "arm64-v8a"))

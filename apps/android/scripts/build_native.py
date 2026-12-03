@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """Build the native controller in isolation from desktop and iOS caches."""
 import argparse
-import fcntl
+try:
+    import fcntl
+except ImportError:  # Windows 没有 fcntl，锁退化为不加锁
+    fcntl = None
 import os
 from pathlib import Path
 import shutil
@@ -44,7 +47,8 @@ def main(configure_only=False):
     work = ANDROID / 'native'
     # Use the desktop repository policy; Xmake manages recipe initialization
     # and updates. Only installed Android packages/build products are isolated.
-    subprocess.run([xmake, 'f', '-P', str(work), '-y', '-p', 'android', '-a', 'arm64-v8a',
+    abi = os.environ.get('ANDROID_ABI', 'arm64-v8a')
+    subprocess.run([xmake, 'f', '-P', str(work), '-y', '-p', 'android', '-a', abi,
                     '-m', 'release', '--ndk=' + str(ndk), '--ndk_sdkver=26',
                     '--runtimes=c++_static',
                     '--policies=package.precompiled:n,package.librarydeps.strict_compatibility',
@@ -61,5 +65,6 @@ if __name__ == '__main__':
     args = parser.parse_args()
     CACHE.mkdir(parents=True, exist_ok=True)
     with (CACHE / 'build.lock').open('w') as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
+        if fcntl is not None:
+            fcntl.flock(lock, fcntl.LOCK_EX)
         main(configure_only=args.configure_only)

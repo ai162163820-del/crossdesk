@@ -10,7 +10,7 @@ android {
         targetSdk = 36
         versionCode = providers.gradleProperty('crossdeskVersionCode').get().toInteger()
         versionName = providers.gradleProperty('crossdeskVersionName').get()
-        ndk { abiFilters 'arm64-v8a' }
+        ndk { abiFilters((project.findProperty('androidAbi') ?: 'arm64-v8a').toString()) }
         testInstrumentationRunner = 'androidx.test.runner.AndroidJUnitRunner'
     }
     compileOptions {
@@ -21,7 +21,10 @@ android {
     sourceSets.main.assets.srcDirs += [layout.buildDirectory.dir('generated/notices')]
     sourceSets.androidTest.java.srcDirs = ['../test/android/java']
     sourceSets.androidTest.assets.srcDirs = ['../test/android/assets']
-    buildTypes.release { minifyEnabled = false }
+    buildTypes.release {
+    minifyEnabled = false
+    if (signingConfigs.findByName('release') != null) { signingConfig = signingConfigs.release }
+  }
     packaging.jniLibs.useLegacyPackaging = false
 }
 
@@ -30,14 +33,34 @@ dependencies {
     androidTestImplementation 'androidx.test.ext:junit:1.3.0'
 }
 
+// Windows 上 'python3' 可能解析到 Store 别名或含空格的路径，用绝对路径更稳。
+def pythonExe = (project.findProperty('pythonExe') ?: 'python3').toString()
+
 tasks.register('buildMiniRtc', Exec) {
     workingDir rootProject.projectDir
-    commandLine 'python3', 'scripts/build_native.py'
+    commandLine pythonExe, 'scripts/build_native.py'
     environment 'ANDROID_HOME', androidComponents.sdkComponents.sdkDirectory.get().asFile.absolutePath
 }
 tasks.named('preBuild').configure { dependsOn 'buildMiniRtc' }
 tasks.register('generateNotices', Exec) {
     workingDir rootProject.projectDir
-    commandLine 'python3', 'scripts/generate_notices.py'
+    commandLine pythonExe, 'scripts/generate_notices.py'
 }
 tasks.named('preBuild').configure { dependsOn 'generateNotices' }
+
+android {
+    signingConfigs {
+        def propsPath = System.getenv('SIXGLIVE_KEYSTORE_PROPERTIES')
+        def propsFile = propsPath ? new File(propsPath) : new File('E:\\android\\keys\\keystore.properties')
+        if (propsFile.exists()) {
+            def props = new Properties()
+            propsFile.withInputStream { props.load(it) }
+            release {
+                storeFile = new File(props.getProperty('storeFile'))
+                storePassword = props.getProperty('storePassword')
+                keyAlias = props.getProperty('keyAlias')
+                keyPassword = props.getProperty('keyPassword')
+            }
+        }
+    }
+}

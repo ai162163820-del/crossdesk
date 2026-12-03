@@ -1,0 +1,90 @@
+name: Build Android 32-bit (armeabi-v7a)
+
+# 用途：在 GitHub 的 Ubuntu 环境里构建 32 位 ARM 的 APK。
+# 本地 WSL 环境在 glib/meson 这一层反复失败，官方 CI 环境已验证能过这些包。
+
+on:
+  workflow_dispatch:
+    inputs:
+      abi:
+        description: "目标 ABI"
+        required: false
+        default: "armeabi-v7a"
+      version_name:
+        description: "版本名（如 1.7.92）"
+        required: false
+        default: "1.7.92"
+      version_code:
+        description: "版本号（整数，必须递增）"
+        required: false
+        default: "92"
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Set up Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+
+      - name: Install native build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential cmake ninja-build pkg-config autoconf automake \
+            libtool nasm gettext autopoint meson
+
+      - name: Select Android SDK directory
+        run: |
+          echo "ANDROID_HOME=${RUNNER_TEMP}/android-sdk" >> "${GITHUB_ENV}"
+          echo "ANDROID_SDK_ROOT=${RUNNER_TEMP}/android-sdk" >> "${GITHUB_ENV}"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools platforms;android-36 build-tools;36.0.0 ndk;28.2.13676358"
+          log-accepted-android-sdk-licenses: false
+
+      - name: Install xmake
+        uses: xmake-io/github-action-setup-xmake@v1
+
+      - name: Configure ABI
+        run: |
+          echo "ANDROID_ABI=${{ inputs.abi }}" >> "${GITHUB_ENV}"
+          echo "ANDROID_NDK_HOME=${ANDROID_HOME}/ndk/28.2.13676358" >> "${GITHUB_ENV}"
+          echo "ANDROID_NDK_ROOT=${ANDROID_HOME}/ndk/28.2.13676358" >> "${GITHUB_ENV}"
+          printf 'sdk.dir=%s\nndk.dir=%s\n' "${ANDROID_HOME}" "${ANDROID_HOME}/ndk/28.2.13676358" \
+            > apps/android/local.properties
+          echo "android.overridePathCheck=true" >> apps/android/gradle.properties
+
+      - name: Build native libraries
+        working-directory: apps/android
+        run: python3 scripts/build_native.py
+
+      - name: Build unsigned APK
+        working-directory: apps/android
+        run: |
+          ./gradlew --no-daemon --stacktrace \
+            -PcrossdeskVersionName="${{ inputs.version_name }}" \
+            -PcrossdeskVersionCode="${{ inputs.version_code }}" \
+            -PandroidAbi="${{ inputs.abi }}" \
+            -PpythonExe=python3 \
+            :app:assembleRelease
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: 6glivedesk-${{ inputs.abi }}-${{ inputs.version_name }}-unsigned
+          path: apps/android/app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
