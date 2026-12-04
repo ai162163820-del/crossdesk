@@ -1750,8 +1750,9 @@ export component MainWindow inherits Window {
                 Text { x: 16px; y: 38px; width: parent.width - 32px; height: 18px; text: root.lan-mode ? GalleryStrings.texts[69] : GalleryStrings.texts[70]; font-size: 11px; color: WorkbenchStyle.muted; overflow: elide; }
                     // 一键复制本机 ID 与密码（发给对方即可连接）
                     invite-link := Text {
+                        visible: !root.lan-mode;
                         x: parent.width - self.width - 16px;
-                        y: 68px;
+                        y: 38px;
                         height: 18px;
                         text: "复制 ID 密码";
                         color: invite-hover.has-hover ? WorkbenchStyle.accent : WorkbenchStyle.muted;
@@ -1920,6 +1921,7 @@ export component MainWindow inherits Window {
                         }
                     }
                     invite-button := WorkbenchButton {
+                        visible: !root.lan-mode;
                         x: parent.width - 82px; y: 2px; width: 36px; quiet: true;
                         icon: root.copy-feedback == CopyFeedback.success ? FontAwesomeIcons.check : FontAwesomeIcons.user;
                         icon-color: root.copy-feedback == CopyFeedback.success ? WorkbenchStyle.success : WorkbenchStyle.muted;
