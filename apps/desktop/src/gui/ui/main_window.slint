@@ -873,6 +873,7 @@ export component MainWindow inherits Window {
     in property <bool> settings-session-active: false;
 
     callback copy-local-id() -> bool;
+  callback copy-connection-info() -> bool;
     callback toggle-password-visibility;
     callback refresh-password;
     callback reset-password(string) -> bool;
@@ -1897,6 +1898,18 @@ export component MainWindow inherits Window {
                                     accepted => { if root.apply-lan-endpoint() { focus-sink.focus(); } }
                                 }
                             }
+                        }
+                    }
+                    invite-button := WorkbenchButton {
+                        x: parent.width - 82px; y: 2px; width: 36px; quiet: true;
+                        icon: root.copy-feedback == CopyFeedback.success ? FontAwesomeIcons.check : FontAwesomeIcons.user;
+                        icon-color: root.copy-feedback == CopyFeedback.success ? WorkbenchStyle.success : WorkbenchStyle.muted;
+                        tooltip: "复制连接信息";
+                        tooltip-suppressed: root.copy-feedback != CopyFeedback.idle;
+                        clicked => {
+                            let copied = root.copy-connection-info();
+                            root.copy-feedback = copied ? CopyFeedback.success : CopyFeedback.failed;
+                            copy-timer.restart();
                         }
                     }
                     copy-button := WorkbenchButton {

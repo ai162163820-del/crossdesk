@@ -2093,6 +2093,25 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
     }
     return true;
   });
+
+  // 「复制连接信息」：把本机 ID 与密码拼成一段可直接发给对方的文本。
+  main->on_copy_connection_info([this] {
+    const std::string raw_id = client_id_;   // client_id_ 是 char[10]
+    std::string pretty;
+    for (size_t i = 0; i < raw_id.size(); ++i) {
+      if (i != 0 && i % 3 == 0) pretty.push_back(' ');
+      pretty.push_back(raw_id[i]);
+    }
+    const std::string text = "6gliveDesk 远程协助\n设备 ID：" + pretty +
+                             "\n连接密码：" + password_saved_ +
+                             "\n（打开客户端 → 输入上面的 ID 和密码即可连接）";
+    if (!SDL_SetClipboardText(text.c_str())) {
+      LOG_WARN("Copy connection info failed: {}", SDL_GetError());
+      return false;
+    }
+    LOG_INFO("Connection info copied (id formatted, password included)");
+    return true;
+  });
   main->on_signal_reconnect_requested([this] {
     LOG_INFO("Signal reconnect requested from the status bar");
     if (ForceSignalReconnect() != 0) {
