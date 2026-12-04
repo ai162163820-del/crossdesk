@@ -4,6 +4,13 @@ name: Build Android 32-bit (armeabi-v7a)
 # 本地 WSL 环境在 glib/meson 这一层反复失败，官方 CI 环境已验证能过这些包。
 
 on:
+  # fork 上 workflow_dispatch 被禁用，用 push 触发
+  push:
+    branches:
+      - sync/minirtc-20261201
+    paths:
+      - "apps/android/**"
+      - ".github/workflows/build-android-v7a.yml"
   workflow_dispatch:
     inputs:
       abi:
