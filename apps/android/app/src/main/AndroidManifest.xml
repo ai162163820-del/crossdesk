@@ -9,7 +9,7 @@
     <!-- 后台保活：申请电池优化豁免，避免 Doze 冻结远程会话的网络 -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <application android:name=".CrossDeskApplication" android:localeConfig="@xml/locales_config"
-        android:theme="@style/AppTheme" android:label="六季远程"
+        android:theme="@style/AppTheme" android:label="6gliveDesk"
         android:icon="@mipmap/ic_launcher" android:allowBackup="false"
         android:fullBackupContent="false"
         android:dataExtractionRules="@xml/data_extraction_rules"

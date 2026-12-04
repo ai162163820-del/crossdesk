@@ -37,6 +37,8 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     private View settingsUpdateDot, aboutUpdateDot, settingsUpdateButton, aboutUpdateRow;
     private TextView aboutUpdateLabel;
     private boolean navigatingBack;
+ private AccountClient accountClient;
+ private TextView accountEntry;
     private FrameLayout canvas, safeArea;
     private LinearLayout root;
     private EditText remote;
@@ -118,7 +120,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         getSystemService(android.net.ConnectivityManager.class).registerDefaultNetworkCallback(signalingNetwork);
         ui=new MobileUi(this);history=new RecentConnections(this);remoteOrientation=new RemoteOrientation(this);
         pageHost=new PageHost(this);setContentView(pageHost);
-        preferences=getSharedPreferences("settings",MODE_PRIVATE);host=preferences.getString("host","api.crossdesk.cn");port=preferences.getInt("port",9099);
+        preferences=getSharedPreferences("settings",MODE_PRIVATE);host=preferences.getString("host","desk.6glive.com");port=preferences.getInt("port",9099);if("api.crossdesk.cn".equals(host)||"crossdesk.cn".equals(host)){host="desk.6glive.com";port=9099;preferences.edit().putString("host",host).putInt("port",port).apply();}
         recentPresence.sender=ids->{if(signaling!=null&&!signaling.isClosed())signaling.presenceRequest(ids);};
         recentPresence.changed=this::renderRecentConnections;
         remoteVersionCheck=new RemoteVersionCheck(this::showRemoteUpdate);
@@ -245,6 +247,16 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             else if(signalState==1)toast(L10n.tr("已连接 ")+serverKey());
             else {stopSignaling();ensureSignaling();}
         });renderSignaling();toolbar.addView(signalBadge,ui.size(-2,34));toolbar.addView(new View(this),new LinearLayout.LayoutParams(0,1,1));
+        // 账号入口：已登录显示邮箱，未登录显示「登录」，点击进入账号页
+        accountEntry = text("",13,false);
+        accountEntry.setTextColor(SECONDARY);
+        accountEntry.setSingleLine(true);
+        accountEntry.setGravity(Gravity.CENTER_VERTICAL);
+        accountEntry.setPadding(dp(8),0,dp(8),0);
+        accountEntry.setOnClickListener(v->accountPage());
+        renderAccountEntry();
+        toolbar.addView(accountEntry,ui.size(-2,40));
+
         FrameLayout announcementButton=(FrameLayout)ui.iconButton("envelope",L10n.tr("通知公告"),this::announcements);announcementButton.setClipChildren(false);toolbar.setClipChildren(false);toolbar.setClipToPadding(false);
         announcementBadge=text("",10,true);announcementBadge.setTextColor(Color.WHITE);announcementBadge.setGravity(Gravity.CENTER);announcementBadge.setMinWidth(dp(16));announcementBadge.setPadding(dp(4),0,dp(4),0);announcementBadge.setBackground(ui.background(RED,12));announcementBadge.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         FrameLayout.LayoutParams badgePosition=new FrameLayout.LayoutParams(-2,dp(16),Gravity.TOP|Gravity.END);badgePosition.topMargin=-dp(3);badgePosition.setMarginEnd(-dp(5));announcementButton.addView(announcementBadge,badgePosition);renderAnnouncements();
@@ -597,6 +609,150 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         home(reason);
         appUpdates.checkNow();
     }
+    /** 账号客户端：按当前 host/port 复用。 */
+    private AccountClient accountClient(){
+        if(accountClient==null)accountClient=new AccountClient(preferences,host,port);
+        return accountClient;
+    }
+
+    /** 我的账号：未登录显示登录表单，已登录显示额度、兑换与消息。 */
+    /** 刷新首页顶部的账号文案（邮箱 / 登录）。 */
+    private void renderAccountEntry(){
+        if(accountEntry==null)return;
+        AccountClient client=accountClient();
+        if(client!=null&&client.signedIn()){
+            accountEntry.setText(client.email());
+            accountEntry.setTextColor(INK);
+        }else{
+            accountEntry.setText(L10n.tr("登录"));
+            accountEntry.setTextColor(BLUE);
+        }
+    }
+
+    /** 设置页「我的账号」右侧摘要：邮箱 · 套餐；未登录返回"未登录"。 */
+    private String accountDetail(){
+        AccountClient client=accountClient();
+        if(client==null||!client.signedIn())return L10n.tr("未登录");
+        String plan=client.planLabel();
+        return plan.isEmpty()?client.email():client.email()+" · "+plan;
+    }
+
+    private void accountPage(){
+        AccountClient client=accountClient();
+        LinearLayout content=formPage("account",L10n.tr("我的账号"),this::settings);
+        if(client.signedIn()){
+            LinearLayout card=section(content,L10n.tr("当前账号"),MobileUi.SETTINGS_CARD_RADIUS);
+            LinearLayout who=row();who.setPadding(dp(16),dp(10),dp(16),dp(10));
+            who.addView(text(client.email(),16,false),new LinearLayout.LayoutParams(0,-2,1));
+            card.addView(who);
+            ui.divider(card);
+            final TextView summary=text(L10n.tr("正在读取…"),14,false);
+            summary.setPadding(dp(16),dp(10),dp(16),dp(12));
+            card.addView(summary);
+            LinearLayout actions=row();actions.setPadding(dp(12),0,dp(12),dp(12));
+            actions.addView(ui.action(L10n.tr("刷新"),BLUE,this::accountPage));
+            LinearLayout.LayoutParams signOutParams=new LinearLayout.LayoutParams(-2,-2);
+            signOutParams.setMarginStart(dp(16));
+            actions.addView(ui.action(L10n.tr("退出登录"),SECONDARY,()->{client.signOut();renderAccountEntry();accountPage();}),signOutParams);
+            card.addView(actions);
+
+            LinearLayout redeem=section(content,L10n.tr("兑换卡密"),MobileUi.SETTINGS_CARD_RADIUS);
+            LinearLayout redeemInner=column();redeemInner.setPadding(dp(12),0,dp(12),dp(12));
+            EditText code=field(L10n.tr("输入卡密"),InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS);
+            LinearLayout redeemRow=row();
+            redeemRow.addView(code,new LinearLayout.LayoutParams(0,dp(48),1));
+            LinearLayout.LayoutParams buttonParams=new LinearLayout.LayoutParams(dp(88),dp(48));
+            buttonParams.setMarginStart(dp(8));
+            TextView redeemButton=ui.action(L10n.tr("兑换"),BLUE,()->{
+                String value=code.getText().toString().trim();
+                if(value.isEmpty()){toast(L10n.tr("请输入卡密"));return;}
+                client.redeem(value,(result,error)->{
+                    if(error!=null){toast(error);return;}
+                    toast(L10n.tr("兑换成功"));
+                    accountPage();
+                });
+            });
+            redeemRow.addView(redeemButton,buttonParams);
+            redeemInner.addView(redeemRow);
+            redeem.addView(redeemInner);
+            footer(content,L10n.tr("兑换码只叠加时长，不改变并发数。"));
+
+            LinearLayout inbox=section(content,L10n.tr("站内消息"),MobileUi.SETTINGS_CARD_RADIUS);
+            final LinearLayout list=column();list.setPadding(dp(16),dp(8),dp(16),dp(12));
+            inbox.addView(list);
+
+            client.summary((json,error)->{
+                if(error!=null){
+                    summary.setText(error);
+                    if(!client.signedIn())accountPage();   // 登录失效 → 回登录表单
+                    return;
+                }
+                String[] parts=AccountClient.planSummary(json);
+                summary.setText(String.format(L10n.tr("套餐 %s · 到期 %s · 设备 %s 台"),parts[0],parts[1],parts[2]));
+            });
+            client.messages((json,error)->{
+                list.removeAllViews();
+                if(error!=null){list.addView(text(error,14,false));return;}
+                try{
+                    org.json.JSONObject root=new org.json.JSONObject(json);
+                    org.json.JSONArray items=root.optJSONArray("messages");
+                    if(items==null)items=new org.json.JSONArray(json);
+                    if(items.length()==0){list.addView(text(L10n.tr("暂无消息"),14,false));return;}
+                    for(int i=0;i<items.length()&&i<20;i++){
+                        org.json.JSONObject item=items.getJSONObject(i);
+                        LinearLayout entry=column();
+                        final long messageId=item.optLong("id",0);
+                        String readAt=item.optString("read_at","0");
+                        boolean unread="0".equals(readAt)||readAt.isEmpty()||"null".equals(readAt);
+                        entry.addView(text(item.optString("title",""),15,true));
+                        TextView body=text(item.optString("body",""),14,false);
+                        body.setTextColor(SECONDARY);body.setLineSpacing(dp(2),1);
+                        entry.addView(body);
+                        if(unread){
+                            LinearLayout markRow=row();
+                            markRow.addView(ui.action(L10n.tr("标为已读"),BLUE,()->{
+                                org.json.JSONArray ids=new org.json.JSONArray();
+                                if(messageId>0)ids.put(messageId);
+                                client.markRead(ids,(r,e)->{
+                                    if(e!=null){toast(e);return;}
+                                    accountPage();
+                                });
+                            }));
+                            entry.addView(markRow);
+                        }
+                        entry.setPadding(0,dp(8),0,dp(8));
+                        list.addView(entry);
+                        if(i<items.length()-1)ui.divider(list);
+                    }
+                }catch(Exception failure){
+                    list.addView(text(L10n.tr("消息解析失败"),14,false));
+                }
+            });
+        }else{
+            LinearLayout card=section(content,L10n.tr("登录会员账号"),MobileUi.SETTINGS_CARD_RADIUS);
+            LinearLayout inner=column();inner.setPadding(dp(12),0,dp(12),dp(12));
+            EditText email=field(L10n.tr("邮箱"),InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
+            EditText password=field(L10n.tr("密码"),InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);
+            inner.addView(email,ui.size(-1,48));ui.gap(inner,8);
+            inner.addView(password,ui.size(-1,48));ui.gap(inner,12);
+            TextView loginButton=ui.action(L10n.tr("登录"),BLUE,()->{
+                String name=email.getText().toString().trim();
+                String secret=password.getText().toString();
+                if(name.isEmpty()||secret.isEmpty()){toast(L10n.tr("请填写邮箱和密码"));return;}
+                client.login(name,secret,(result,error)->{
+                    if(error!=null){toast(error);return;}
+                    hideKeyboard();
+                    toast(L10n.tr("登录成功"));
+                    renderAccountEntry();
+                    accountPage();
+                });
+            });
+            inner.addView(loginButton,ui.size(-1,48));
+            card.addView(inner);
+            footer(content,L10n.tr("登录后可查看会员等级、兑换卡密与站内消息；不登录也能用设备 ID 连接远程桌面。"));
+        }
+    }
+
     private void settings(){
         LinearLayout content=formPage("settings",L10n.tr("设置"),()->home(""));
         LinearLayout mouse=section(content,L10n.tr("鼠标控制"),MobileUi.SETTINGS_CARD_RADIUS);mouse.setPadding(dp(12),dp(12),dp(12),dp(12));boolean relative=preferences.getBoolean("relativeMouse",true);
@@ -606,12 +762,12 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         LinearLayout direction=section(content,L10n.tr("屏幕方向"),MobileUi.SETTINGS_CARD_RADIUS);LinearLayout directionRow=row();directionRow.setPadding(dp(16),dp(10),dp(16),dp(10));directionRow.addView(text(L10n.tr("连接建立后锁定横屏"),16,false),new LinearLayout.LayoutParams(0,-2,1));
         Switch autoLandscape=new Switch(this);autoLandscape.setContentDescription(L10n.tr("连接建立后锁定横屏"));autoLandscape.setChecked(preferences.getBoolean("autoLandscape",false));autoLandscape.setOnCheckedChangeListener((button,checked)->preferences.edit().putBoolean("autoLandscape",checked).apply());directionRow.addView(autoLandscape);direction.addView(directionRow);
         footer(content,L10n.tr("默认关闭。开启后，手机连接时进入并保持横屏；关闭时跟随设备方向。平板和多窗口不受影响。"));
-        LinearLayout server=section(content,"",MobileUi.SETTINGS_CARD_RADIUS);LinearLayout fields=column();fields.setVisibility(View.GONE);boolean custom=!host.equals("api.crossdesk.cn")||port!=9099;
+        LinearLayout server=section(content,"",MobileUi.SETTINGS_CARD_RADIUS);LinearLayout fields=column();fields.setVisibility(View.GONE);boolean custom=!host.equals("desk.6glive.com")||port!=9099;
         link(server,L10n.tr("服务器"),custom?L10n.tr("自定义"):L10n.tr("默认"),()->fields.setVisibility(fields.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE));server.addView(fields);
         LinearLayout toggleRow=row();toggleRow.setPadding(dp(16),dp(8),dp(16),dp(8));toggleRow.addView(text(L10n.tr("使用自定义服务器"),16,false),new LinearLayout.LayoutParams(0,-2,1));Switch toggle=new Switch(this);toggle.setContentDescription(L10n.tr("使用自定义服务器"));toggle.setChecked(custom);toggleRow.addView(toggle);fields.addView(toggleRow);
         LinearLayout inputs=column();inputs.setPadding(dp(12),0,dp(12),dp(12));EditText address=field(L10n.tr("服务器地址"),InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_URI),number=field(L10n.tr("服务器端口"),InputType.TYPE_CLASS_NUMBER);address.setText(custom?host:"");number.setText(custom?String.valueOf(port):"");inputs.addView(address,ui.size(-1,48));ui.gap(inputs,8);inputs.addView(number,ui.size(-1,48));ui.gap(inputs,8);
         inputs.addView(ui.action(L10n.tr("完成"),BLUE,()->{if(saveServer(address,number)){hideKeyboard();settings();}}));fields.addView(inputs);inputs.setVisibility(custom?View.VISIBLE:View.GONE);
-        toggle.setOnCheckedChangeListener((button,checked)->{inputs.setVisibility(checked?View.VISIBLE:View.GONE);if(!checked){host="api.crossdesk.cn";port=9099;preferences.edit().putString("host",host).putInt("port",port).apply();ensureSignaling();} });
+        toggle.setOnCheckedChangeListener((button,checked)->{inputs.setVisibility(checked?View.VISIBLE:View.GONE);if(!checked){host="desk.6glive.com";port=9099;preferences.edit().putString("host",host).putInt("port",port).apply();ensureSignaling();} });
         backAction=()->{if(toggle.isChecked()&&!saveServer(address,number))return;hideKeyboard();home("");};
         identitySummary=text("",12,false);identitySummary.setTextColor(SECONDARY);identitySummary.setGravity(Gravity.CENTER);identitySummary.setPadding(dp(16),dp(12),dp(16),dp(16));identitySummary.setTextIsSelectable(true);content.addView(identitySummary);renderSignaling();
         LinearLayout trust=section(content,L10n.tr("本机配对信息"),MobileUi.SETTINGS_CARD_RADIUS);
@@ -621,7 +777,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         previewSwitch.setOnCheckedChangeListener((button,checked)->{if(updatingPreviewSwitch)return;if(checked){renderPreviews();confirmPreviewSaving();}else previews.setEnabled(false);});
         ui.divider(privacy);clearPreviewsButton=ui.action(L10n.tr("清除预览图"),RED,this::confirmClearPreviews);clearPreviewsButton.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);clearPreviewsButton.setTypeface(Typeface.DEFAULT);clearPreviewsButton.setPadding(dp(16),0,dp(16),0);privacy.addView(clearPreviewsButton,ui.size(-1,48));
         previewCleanupError=text("",12,false);previewCleanupError.setTextColor(RED);previewCleanupError.setPadding(dp(16),dp(8),dp(16),dp(12));privacy.addView(previewCleanupError);renderPreviews();
-        ui.gap(content,28);LinearLayout about=section(content,"",MobileUi.SETTINGS_CARD_RADIUS);LinearLayout aboutLink=link(about,L10n.tr("关于"),L10n.tr("新版本"),this::about);aboutUpdateRow=aboutLink;
+        ui.gap(content,28);LinearLayout account=section(content,"",MobileUi.SETTINGS_CARD_RADIUS);link(account,L10n.tr("我的账号"),accountDetail(),this::accountPage);ui.gap(content,28);LinearLayout about=section(content,"",MobileUi.SETTINGS_CARD_RADIUS);LinearLayout aboutLink=link(about,L10n.tr("关于"),L10n.tr("新版本"),this::about);aboutUpdateRow=aboutLink;
         aboutUpdateLabel=(TextView)aboutLink.getChildAt(1);aboutUpdateLabel.setPadding(0,0,dp(8),0);
         aboutUpdateDot=updateDot();LinearLayout.LayoutParams dotPosition=new LinearLayout.LayoutParams(dp(8),dp(8));dotPosition.setMarginEnd(dp(8));aboutLink.addView(aboutUpdateDot,2,dotPosition);renderAppUpdates();
     }

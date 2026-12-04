@@ -9,10 +9,19 @@ import android.widget.*;
 
 /** Shared visual tokens matching the SwiftUI mobile screens. Values are in dp/sp. */
 final class MobileUi {
-    static final int BACKGROUND=0xFFF2F2F7, INK=0xFF1C1C1E, SECONDARY=0xFF737378,
-            LINE=0xFFE2E2E7, BLUE=0xFF2E7ADB, RED=0xFFFF3B30, GREEN=0xFF248A3D;
-    // Match the iOS 26 Form sections and segmented Picker dimensions.
-    static final int SETTINGS_CARD_RADIUS=26, SEGMENT_HEIGHT=32, SEGMENT_INSET=2;
+    // 6glive 设计规范（轻量工具型：低饱和蓝绿 + 柔和圆角）
+    static final int BACKGROUND=0xFFF5F7F8,   // 页面底色
+            INK=0xFF1F2933,                    // 标题
+            BODY=0xFF455463,                   // 正文
+            SECONDARY=0xFF7B8794,              // 次要文字
+            DISABLED=0xFFB5BCC7,               // 禁用
+            LINE=0xFFE5E7EB,                   // 分割线
+            BLUE=0xFF4A7C74,                   // 主色
+            GREEN=0xFF5FAFAA,                  // 辅助/成功
+            WARNING=0xFFF5A623,                // 警告
+            RED=0xFFD9534F;                    // 危险（降饱和）
+    // 卡片 16dp 圆角；分段控件与输入框 12dp
+    static final int SETTINGS_CARD_RADIUS=16, SEGMENT_HEIGHT=32, SEGMENT_INSET=2;
     final Context context;
     MobileUi(Context context) { this.context=context; }
     int dp(float value) { return Math.round(value*context.getResources().getDisplayMetrics().density); }
@@ -24,7 +33,7 @@ final class MobileUi {
         card(content,radius);
         FrameLayout wrapper=new FrameLayout(context);
         wrapper.setClipChildren(false);wrapper.setClipToPadding(false);
-        wrapper.setBackground(new CardShadow(dp(radius),dp(14),dp(5)));
+        wrapper.setBackground(new CardShadow(dp(radius),dp(2),dp(10)));
         wrapper.addView(content,new FrameLayout.LayoutParams(-1,-2));
         return wrapper;
     }
@@ -53,7 +62,15 @@ final class MobileUi {
     TextView primary(String title,Runnable click) {
         TextView v=action(title,Color.WHITE,click);
         v.setMaxLines(2);v.setAutoSizeTextTypeUniformWithConfiguration(11,16,1,android.util.TypedValue.COMPLEX_UNIT_SP);
-        GradientDrawable gradient=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{BLUE,0xFF1F61C7});gradient.setCornerRadius(dp(12));v.setBackground(gradient);return v;
+        // 设计规范：主按钮纯色主色、圆角 12、无渐变
+        GradientDrawable shape=background(BLUE,12);v.setBackground(shape);return v;
+    }
+    /** 次要按钮：白底 + 淡描边 + 正文色。 */
+    TextView secondary(String title,Runnable click) {
+        TextView v=action(title,BODY,click);
+        GradientDrawable shape=background(Color.WHITE,12);
+        shape.setStroke(dp(1),LINE);
+        v.setBackground(shape);return v;
     }
     View iconButton(String icon,String label,Runnable click) {
         FrameLayout box=new FrameLayout(context);box.setBackground(background(Color.WHITE,10));
