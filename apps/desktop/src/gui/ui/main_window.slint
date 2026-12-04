@@ -1748,6 +1748,25 @@ export component MainWindow inherits Window {
                 width: (parent.width - 16px) / 2; height: parent.height;
                 Text { x: 16px; y: 14px; width: parent.width - 32px; height: 24px; overflow: elide; text: UiStrings.local-desktop; font-size: 16px; font-weight: 600; color: WorkbenchStyle.text; }
                 Text { x: 16px; y: 38px; width: parent.width - 32px; height: 18px; text: root.lan-mode ? GalleryStrings.texts[69] : GalleryStrings.texts[70]; font-size: 11px; color: WorkbenchStyle.muted; overflow: elide; }
+                    // 一键复制本机 ID 与密码（发给对方即可连接）
+                    invite-link := Text {
+                        x: parent.width - self.width - 16px;
+                        y: 68px;
+                        height: 18px;
+                        text: "复制 ID 密码";
+                        color: invite-hover.has-hover ? WorkbenchStyle.accent : WorkbenchStyle.muted;
+                        font-size: 12px;
+                        font-weight: 500;
+                        vertical-alignment: center;
+                        invite-hover := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => {
+                                let copied = root.copy-connection-info();
+                                root.copy-feedback = copied ? CopyFeedback.success : CopyFeedback.failed;
+                                copy-timer.restart();
+                            }
+                        }
+                    }
                 local-address-label := Text { x: 16px; y: 68px; height: 18px; text: root.lan-mode ? GalleryStrings.texts[71] : UiStrings.local-id; font-size: 12px; color: WorkbenchStyle.muted; vertical-alignment: top; }
                 lan-switch-ip-metrics := Text {
                     visible: false; accessible-role: none;
