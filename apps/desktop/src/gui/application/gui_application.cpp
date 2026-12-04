@@ -4481,6 +4481,15 @@ void GuiApplication::SyncConnectionDialog() {
       (status == MiniRtcConnectionStatus::MiniRtcConnectionIncorrectPassword && auth.validating);
   const bool pending = !password_required &&
       (status == MiniRtcConnectionStatus::MiniRtcConnectionConnecting || status == MiniRtcConnectionStatus::MiniRtcConnectionGathering);
+
+  // 超过 15 秒仍停在「建立对等连接」时给用户提示，避免无限转圈。
+  if (pending) {
+    if (pending_started_at_ == std::chrono::steady_clock::time_point{}) {
+      pending_started_at_ = std::chrono::steady_clock::now();
+    }
+  } else {
+    pending_started_at_ = {};
+  }
   std::string text;
   if (password_required) {
     text = auth.validating
@@ -4508,6 +4517,14 @@ void GuiApplication::SyncConnectionDialog() {
   // 冷却期内把"连接"按钮置灰：服务端此时根本不做密码校验，再点只会重复被拒，
   // 用户还会以为是密码错。倒计时每秒刷新（retry_after 按剩余时间算）。
   const bool cooling_down = auth.retry_after > 0;
+  if (pending && pending_started_at_ != std::chrono::steady_clock::time_point{}) {
+    const auto waited = std::chrono::duration_cast<std::chrono::seconds>(
+        std::chrono::steady_clock::now() - pending_started_at_).count();
+    if (waited >= 15) {
+      text += "\n已等待 " + std::to_string(waited) +
+              " 秒仍未建立连接，请确认对方在线或稍后重试。";
+    }
+  }
   if (cooling_down) {
     char retry_text[256];
     std::snprintf(retry_text, sizeof(retry_text),

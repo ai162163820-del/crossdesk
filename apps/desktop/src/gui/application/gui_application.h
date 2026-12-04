@@ -56,6 +56,9 @@ private:
     std::chrono::steady_clock::time_point last_sent_time{};
   };
 
+  // 记录「正在建立对等连接」开始时间，用于超时提示
+  std::chrono::steady_clock::time_point pending_started_at_{};
+
   void InitializeLogger();
   bool InitializeSettings();
   void LoadHistoryWorkspace();
