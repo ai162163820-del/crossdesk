@@ -27,7 +27,11 @@ constexpr auto kPresenceRetryInterval = std::chrono::seconds(1);
 }  // namespace
 
 bool GuiRuntime::HasActiveSession() {
-  if (lan_ && !lan_->Quiescent()) return true;
+  if (lan_ && !lan_->Quiescent()) {
+    // 诊断：IP 直连会话未进入静默状态时，更新会被无限推迟。
+    LOG_INFO("HasActiveSession: lan session not quiescent");
+    return true;
+  }
   {
     std::shared_lock lock(remote_sessions_mutex_);
     // 用 connection_established_ 而不是 was_connected_：后者连过一次就永远为 true，
@@ -39,7 +43,10 @@ bool GuiRuntime::HasActiveSession() {
                  !entry.second->closing_ &&
                  entry.second->connection_status_.load() ==
                      MiniRtcConnectionStatus::MiniRtcConnectionConnected;
-        })) return true;
+        })) {
+      LOG_INFO("HasActiveSession: remote session still connected");
+      return true;
+    }
   }
   std::shared_lock lock(connection_status_mutex_);
   return std::any_of(connection_status_.begin(), connection_status_.end(),
