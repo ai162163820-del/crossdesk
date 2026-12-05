@@ -22,7 +22,6 @@ import { RoundedLineEdit } from "rounded_line_edit.slint";
 import { AnnouncementItem, MessagePanel, MessageStrings } from "message_panel.slint";
 import { FontAwesomeIcons, IconButton, CompactComboBox, ImGuiCheckBox, CompactButton, PrimaryButton, SecondaryButton, ToggleSwitch, SectionTitle, DialogSurface, ImGuiFontStyle, ControlStyle } from "common.slint";
 import "../assets/fonts/message_spacing.ttf";
-
 export struct RecentConnection {
     remote-id: string,
     display-name: string,
@@ -36,14 +35,11 @@ export struct RecentConnection {
     has-thumbnail: bool,
     platform: string,
 }
-
 export struct ReleaseNoteBlock {
     content: styled-text,
     section-gap: bool,
 }
-
 export enum UpdateCheckStatus { idle, checking, up-to-date, available, failed }
-
 // One device bound to the signed-in account; `current` marks this machine.
 export struct AccountDevice {
     id: string,
@@ -56,7 +52,6 @@ export struct AccountDevice {
     // 离线设备显示"最后在线 X"（在线时为空）。
     last-seen-text: string,
 }
-
 // One in-site message written by the portal admin.
 export struct AccountMessage {
     title: string,
@@ -67,7 +62,6 @@ export struct AccountMessage {
 export enum AutostartStatus { checking, enabled, disabled, unsupported, failed }
 enum CopyFeedback { idle, success, failed }
 enum SponsorPlatform { afdian, kofi, github }
-
 export global UiStrings {
     in-out property <string> window-minimize: "Minimize";
     in-out property <string> window-close: "Close window";
@@ -189,7 +183,6 @@ export global UiStrings {
     in-out property <string> access-website: "Website: ";
     in-out property <string> release-date-label: "Release Date: ";
 }
-
 // Keep sponsor labels, order, and sizing consistent across dialogs.
 component SponsorshipSection inherits VerticalLayout {
     in property <bool> show-title: true;
@@ -232,7 +225,6 @@ component SponsorshipSection inherits VerticalLayout {
         }
     }
 }
-
 // Prompt copy in modal dialogs sits slightly low in the legacy ImGui layout.
 // Offset only the rendered text so input fields and action buttons keep their
 // established geometry.
@@ -241,7 +233,6 @@ component DialogPromptText inherits Rectangle {
     in property <color> text-color: #30343b;
     in property <length> text-size: ImGuiFontStyle.base;
     in property <int> text-weight: 400;
-
     // Mirror Text's intrinsic layout constraints exactly. This makes the
     // wrapper invisible to VerticalLayout: siblings retain the same geometry
     // they had when the Text item was a direct child.
@@ -249,7 +240,6 @@ component DialogPromptText inherits Rectangle {
     preferred-height: prompt-label.preferred-height;
     max-height: prompt-label.max-height;
     vertical-stretch: prompt-label.vertical-stretch;
-
     prompt-label := Text {
         y: 10px;
         width: parent.width;
@@ -261,7 +251,6 @@ component DialogPromptText inherits Rectangle {
         horizontal-alignment: center;
     }
 }
-
 // Service installation, repair and reminder notices share the settings style.
 // Keep actions visible while long translations can scroll within the window.
 component ServicePromptDialog inherits DialogSurface {
@@ -347,7 +336,6 @@ component ServicePromptDialog inherits DialogSurface {
         }
     }
 }
-
 // Use the same plain-text field for connection and password changes.
 component PasswordInput inherits FlatSurface {
     in-out property <string> text;
@@ -356,7 +344,6 @@ component PasswordInput inherits FlatSurface {
     in property <bool> error: false;
     private property <string> previous-text;
     callback accepted;
-
     width: 70px;
     height: 23px;
     background: editor.has-focus ? ControlStyle.input-focused : ControlStyle.input-surface;
@@ -365,9 +352,7 @@ component PasswordInput inherits FlatSurface {
     border-radius: UiRadius.control;
     clip: true;
     forward-focus: editor;
-
     init => { root.previous-text = root.text; }
-
     editor := TextInput {
         x: 12px; y: 1px; width: parent.width - 24px; height: parent.height - 2px;
         text <=> root.text;
@@ -401,7 +386,6 @@ component PasswordInput inherits FlatSurface {
         }
     }
 }
-
 export component MainWindow inherits Window {
     title: root.window-title;
     out property <string> window-title: root.gallery-mode ? "六季远程 " + GalleryStrings.texts[54] : "六季远程";
@@ -418,7 +402,6 @@ export component MainWindow inherits Window {
     // 显式指定中文可用字体族：部分 Windows 未装「简体补充字体」时，Slint 会
     // 回退到日文字体，简体专用字（连/远/费）就变成方块。优先中文再回退。
     default-font-family: "Microsoft YaHei UI";
-
     // Fixed role for this window instance; opening DeskHub creates another window.
     in property <bool> gallery-mode: false;
     in-out property <bool> gallery-simplified: false;
@@ -511,7 +494,6 @@ export component MainWindow inherits Window {
         root.device-group-action("open", id);
         root.device-group-open = true;
     }
-
     public function reset-gallery-transient() { gallery.reset-transient(); root.menu-open = false; root.gallery-network-open = false; }
     in property <bool> custom-titlebar: false;
     in property <bool> wayland-titlebar: false;
@@ -816,7 +798,6 @@ export component MainWindow inherits Window {
     in property <bool> portable-service-succeeded: false;
     in property <string> portable-service-status: "";
     in-out property <bool> portable-service-do-not-remind: false;
-
     in-out property <int> language-index: 12;
     in property <[string]> language-options;
     in-out property <int> codec-index: 0;
@@ -871,7 +852,6 @@ export component MainWindow inherits Window {
     in-out property <string> server-port: "";
     in-out property <string> self-host-settings-error: "";
     in property <bool> settings-session-active: false;
-
     callback copy-local-id() -> bool;
   callback copy-connection-info() -> bool;
     callback toggle-password-visibility;
@@ -917,7 +897,6 @@ export component MainWindow inherits Window {
     callback main-title-drag(int, length, length);
     callback minimize-main-window;
     callback close-main-window;
-
     private property <bool> menu-open: false;
     in-out property <bool> settings-open: false;
     in-out property <int> settings-tab: 0;
@@ -1071,7 +1050,6 @@ export component MainWindow inherits Window {
     private property <length> recent-tooltip-pointer-x: 0px;
     private property <length> recent-tooltip-pointer-y: 0px;
     private property <bool> dialog-focus-pending: false;
-
     // A changed handler can run lazily while winit's accessibility adapter
     // borrows its tree. Switching focus there reenters that adapter and panics.
     // Coalesce requests and move focus on the next event-loop turn instead.
@@ -1087,7 +1065,6 @@ export component MainWindow inherits Window {
             }
         }
     }
-
     changed menu-open => {
         if root.menu-open { root.copy-feedback = CopyFeedback.idle; root.gallery-action("release", ""); }
     }
@@ -1110,22 +1087,18 @@ export component MainWindow inherits Window {
             root.autostart-guide-open = false;
         }
     }
-
     changed wayland-notice-open => {
         if root.wayland-notice-open { root.dialog-focus-pending = true; }
     }
-
     changed messages-open => {
         if root.messages-open { root.dialog-focus-pending = true; }
     }
-
     changed feedback-open => {
         if root.feedback-open {
             root.gallery-action("release", "");
             root.dialog-focus-pending = true;
         }
     }
-
     changed about-open => {
         if root.about-open { root.dialog-focus-pending = true; }
         else {
@@ -1138,16 +1111,13 @@ export component MainWindow inherits Window {
         // Restore dialog shortcuts after leaving the selectable license text.
         if root.about-open { root.dialog-focus-pending = true; }
     }
-
     changed release-welcome-open => {
         if root.release-welcome-open { root.dialog-focus-pending = true; }
     }
-
     reset-remote-id => {
         root.remote-id-input = "";
         remote-id-editor.focus();
     }
-
     window-surface := Rectangle {
         width: root.width;
         height: root.height;
@@ -1155,7 +1125,6 @@ export component MainWindow inherits Window {
         border-radius:
             root.wayland-titlebar ? root.wayland-corner-radius : 0px;
         clip: root.wayland-titlebar;
-
         if root.custom-titlebar && root.wayland-titlebar && !root.gallery-fullscreen: Rectangle {
             x: 0px;
             y: 0px;
@@ -1163,7 +1132,6 @@ export component MainWindow inherits Window {
             height: root.titlebar-height;
             background: #f6f5f4;
             z: 100;
-
             Text {
                 x: 80px;
                 width: parent.width - 160px;
@@ -1249,7 +1217,6 @@ export component MainWindow inherits Window {
                 outline-color: UiSurface.separator;
             }
         }
-
     if root.custom-titlebar && !root.wayland-titlebar && !root.gallery-fullscreen: Rectangle {
         x: 0px;
         y: 0px;
@@ -1257,7 +1224,6 @@ export component MainWindow inherits Window {
         height: 31px;
         background: #f9f9f9;
         z: 100;
-
         Image {
             x: 8px;
             y: 7px;
@@ -1389,21 +1355,18 @@ export component MainWindow inherits Window {
             outline-color: UiSurface.separator;
         }
     }
-
     content-layer := Rectangle {
         x: 0px;
         y: root.titlebar-height;
         width: root.width;
         height: root.height - self.y;
         clip: true;
-
     Rectangle {
         width: parent.width;
         height: parent.height;
         background: root.gallery-mode ? white : WorkbenchStyle.canvas;
         border-width: 0px;
         border-radius: 0px;
-
         focus-sink := FocusScope {
             x: 0px; y: 0px; width: 0px; height: 0px;
             key-pressed(event) => {
@@ -1449,7 +1412,6 @@ export component MainWindow inherits Window {
             }
             clicked => { focus-sink.focus(); }
         }
-
         // Slint owns the client area below the native macOS title bar. Draw
         // the boundary here because AppKit's titlebar separator is not shown
         // reliably when winit creates a window without an NSToolbar.
@@ -1461,7 +1423,6 @@ export component MainWindow inherits Window {
             outline-color: UiSurface.separator;
             z: 7;
         }
-
         // A compact application toolbar keeps global actions outside device cards.
         // Center the 28px buttons above the cards with 6px of space on each side.
         connection-mode-switch := WorkbenchButton {
@@ -1479,7 +1440,6 @@ export component MainWindow inherits Window {
                 root.select-connection-mode(!root.lan-mode);
                 connection-mode-switch.focus();
             }
-
             Rectangle {
                 x: root.lan-mode ? parent.width / 2 + 1px : 2px;
                 y: 2px;
@@ -1735,7 +1695,6 @@ export component MainWindow inherits Window {
                 clicked => { root.gallery-action("release", ""); root.menu-open = !root.menu-open; }
             }
         }
-
         Rectangle {
             y: 0px; height: parent.height - 28px; visible: !root.gallery-mode;
         // Two balanced cards keep identity and connection actions distinct.
@@ -1750,7 +1709,6 @@ export component MainWindow inherits Window {
                 Text { x: 16px; y: 38px; width: parent.width - 32px; height: 18px; text: root.lan-mode ? GalleryStrings.texts[69] : GalleryStrings.texts[70]; font-size: 11px; color: WorkbenchStyle.muted; overflow: elide; }
                     // 一键复制本机 ID 与密码（发给对方即可连接）
                     invite-link := Text {
-                        visible: !root.lan-mode;
                         x: parent.width - self.width - 16px;
                         y: 38px;
                         height: 18px;
@@ -2058,7 +2016,6 @@ export component MainWindow inherits Window {
                 }
             }
         }
-
         // Recent connections: previews, presence badges, and separate primary/overflow actions.
         recent-panel := TouchArea {
             y: 260px;
@@ -2078,7 +2035,6 @@ export component MainWindow inherits Window {
             changed preview-hovered => {
                 if !self.preview-hovered { root.recent-tooltip-visible = false; }
             }
-
             Text { x: 20px; y: 0px; width: recent-group-filter.x - self.x - 12px; height: 32px; text: UiStrings.recent-connections; font-size: 15px; font-weight: 600; color: WorkbenchStyle.text; vertical-alignment: center; }
             recent-group-filter := GroupFilter {
                 visible: !root.lan-mode;
@@ -2096,7 +2052,6 @@ export component MainWindow inherits Window {
                 current-index <=> root.recent-group-index;
                 selected(index) => { root.recent-group-selected(index); }
             }
-
             recent-list := FlatSurface {
                 x: 20px;
                 y: 36px;
@@ -2108,7 +2063,6 @@ export component MainWindow inherits Window {
                 outline-color: UiSurface.edge;
                 border-radius: UiRadius.surface;
                 clip: true;
-
                 if root.recent-connections.length == 0: WorkbenchCard {
                     x: 0px; y: 6px; width: parent.width; height: 124px;
                     Rectangle {
@@ -2145,7 +2099,6 @@ export component MainWindow inherits Window {
                         root.recent-tooltip-visible = false;
                         root.copy-feedback = CopyFeedback.idle;
                     }
-
                 HorizontalLayout {
                     padding: 0px;
                     padding-bottom: 10px;
@@ -2163,14 +2116,12 @@ export component MainWindow inherits Window {
                         changed scroll-offset => { card-menu.close-menu(); }
                         changed device-id => { card-menu.close-menu(); }
                         changed group-index => { card-menu.close-menu(); }
-
                         Rectangle {
                             width: connection-card.content-width;
                             height: 124px;
                             border-radius: UiRadius.surface;
                             background: white;
                             clip: true;
-
                             Rectangle {
                                 x: 0px;
                                 y: 0px;
@@ -2374,7 +2325,6 @@ export component MainWindow inherits Window {
                 }
             }
         }
-
         }
         gallery := GalleryView {
             y: 0px; width: parent.width;
@@ -2476,7 +2426,6 @@ export component MainWindow inherits Window {
             }
         }
     }
-
     // Shared device details sit outside the clipped recent list and wall rail,
     // below the modal layer (z >= 39).
     if (root.gallery-mode ? gallery.hovered-device.id != "" : root.recent-tooltip-visible && recent-panel.preview-hovered)
@@ -2507,7 +2456,6 @@ export component MainWindow inherits Window {
             self.label-width + max(tooltip-id.value-text-width, tooltip-groups.preferred-width) + 32px));
         height: tooltip-groups.y + tooltip-groups.height + 10px;
         z: 20;
-
         tooltip-name-label := Text {
             x: 12px; y: 10px;
             width: tooltip-status.x - self.x - 8px; height: 18px;
@@ -2571,7 +2519,6 @@ export component MainWindow inherits Window {
             wrap: word-wrap; horizontal-alignment: right; vertical-alignment: center;
         }
     }
-
     // Both toolbar dropdowns dismiss on an outside click.
     if !root.gallery-mode && (root.menu-open || root.controller-panel-open): TouchArea {
         x: 0px;
@@ -2589,7 +2536,6 @@ export component MainWindow inherits Window {
             }
         }
     }
-
     if !root.gallery-mode && root.controller-panel-open: ServerPanel {
         // 标题栏里的「被控中」按钮在条件块内，id 无法跨作用域引用，按几何位置对齐。
         x: root.width - 100px - self.width;
@@ -2608,7 +2554,6 @@ export component MainWindow inherits Window {
         dismiss-panel => { root.controller-panel-open = false; focus-sink.focus(); }
         init => { self.focus(); }
     }
-
     // Expand downward from the application toolbar.
     if !root.gallery-mode && root.menu-open: FlatSurface {
         x: menu-button.x + menu-button.width - self.width;
@@ -2775,7 +2720,6 @@ export component MainWindow inherits Window {
             }
         }
     }
-
     if root.feedback-open: Rectangle {
         background: #15223850;
         z: 40;
@@ -2795,7 +2739,6 @@ export component MainWindow inherits Window {
             close => { root.feedback-open = false; }
         }
     }
-
     if root.messages-open: Rectangle {
         background: #15223850;
         z: 40;
@@ -2823,7 +2766,6 @@ export component MainWindow inherits Window {
             close => { root.messages-open = false; }
         }
     }
-
     copy-timer := Timer {
         interval: root.copy-feedback == CopyFeedback.failed ? 4s : 2500ms;
         running: root.copy-feedback != CopyFeedback.idle;
@@ -2841,7 +2783,6 @@ export component MainWindow inherits Window {
             : root.lan-mode ? GalleryStrings.texts[103] : UiStrings.copied;
         z: 30;
     }
-
     // Reset password modal.
     if root.reset-password-open: Rectangle {
         background: #00000042;
@@ -2887,7 +2828,6 @@ export component MainWindow inherits Window {
             }
         }
     }
-
     // One editor and one callback path for recent connections and DeskHub.
     if root.device-group-open: DeviceGroupDialog {
         z: 40;
@@ -2909,7 +2849,6 @@ export component MainWindow inherits Window {
         }
         cancel => { root.device-group-action("close", ""); root.device-group-open = false; }
     }
-
     // Recent connection alias modal.
     if root.alias-open: Rectangle {
         background: #00000042;
@@ -2940,7 +2879,6 @@ export component MainWindow inherits Window {
             }
         }
     }
-
     // Rename group modal.
     if root.rename-group-open: Rectangle {
         background: #00000042;
@@ -3006,7 +2944,6 @@ export component MainWindow inherits Window {
             }
         }
     }
-
     // Delete confirmation modal.
     if root.delete-open: FocusScope {
         width: parent.width; height: parent.height;
@@ -3060,7 +2997,6 @@ export component MainWindow inherits Window {
             }
         }
     }
-
     // Confirm the selected recent session before disconnecting it.
     if root.disconnect-open: Rectangle {
         background: #14233b66;
@@ -3152,7 +3088,6 @@ export component MainWindow inherits Window {
             }
         }
     }
-
     // Offline/error warning modal.
     if root.offline-warning != "": Rectangle {
         background: #00000042;
@@ -3167,7 +3102,6 @@ export component MainWindow inherits Window {
             }
         }
     }
-
     // Connection feedback follows the workbench spacing and action hierarchy.
     if root.connection-dialog-open || root.lan-open: Rectangle {
         background: #15223850;
@@ -3240,7 +3174,6 @@ export component MainWindow inherits Window {
             }
         }
     }
-
     // macOS permission gate. On other platforms this remains hidden.
     if root.permission-dialog-open: Rectangle {
         background: #15223850;
@@ -3366,7 +3299,6 @@ export component MainWindow inherits Window {
             }
         }
     }
-
     // Both tabs share one draft and the same save/cancel actions.
     if root.settings-open: Rectangle {
         background: #15223850;
@@ -3381,7 +3313,6 @@ export component MainWindow inherits Window {
             width: min(400px, parent.width - 40px);
             height: min(446px, parent.height - 16px);
             background: #f8fafc; border-radius: UiRadius.surface; outline-color: UiSurface.edge;
-
             TouchArea { clicked => { focus-sink.focus(); } }
             Text {
                 x: settings-dialog.content-inset; y: 18px;
@@ -3577,7 +3508,6 @@ export component MainWindow inherits Window {
                             text: root.service-autostart-hint; wrap: word-wrap;
                             font-size: 11px; color: WorkbenchStyle.muted;
                         }
-
                     }
                 }
             }
@@ -3635,7 +3565,6 @@ export component MainWindow inherits Window {
             }
         }
     }
-
     if root.autostart-guide-open && root.settings-open: Rectangle {
         background: #15223835; z: 49;
         TouchArea { clicked => { focus-sink.focus(); } }
@@ -3682,7 +3611,6 @@ export component MainWindow inherits Window {
             }
         }
     }
-
     if root.trusted-devices-open: TrustedDevicesDialog {
         z: 51;
         devices: root.trusted-devices;
@@ -3696,7 +3624,6 @@ export component MainWindow inherits Window {
         close => { root.trust-action("close", "", ""); root.trusted-devices-open = false; }
         action(action, id, key) => { root.trust-action(action, id, key); }
     }
-
     if root.self-host-settings-open: Rectangle {
         background: #15223835;
         z: 49;
@@ -3734,7 +3661,6 @@ export component MainWindow inherits Window {
             SettingsButton { x: parent.width - 124px - self.width; y: parent.height - 50px; width: max(80px, self.label-width); text: UiStrings.cancel; clicked => { root.cancel-self-hosted-settings(); root.self-host-settings-open = false; } }
         }
     }
-
     if root.release-welcome-open && root.main-unobstructed: Rectangle {
         background: #15223850;
         z: 38;
@@ -3800,7 +3726,6 @@ export component MainWindow inherits Window {
             }
         }
     }
-
     if root.about-open: Rectangle {
         // Use the same bounds throughout the About navigation stack.
         private property <length> dialog-width: min(480px, self.width - 40px);
@@ -3835,7 +3760,6 @@ export component MainWindow inherits Window {
             title: UiStrings.about;
             close-label: MessageStrings.close;
             close => { root.about-open = false; }
-
             // Preserve section spacing and keep actions visible when longer
             // translations need scrolling inside a small window.
             about-scroll := ScrollView {
@@ -3981,7 +3905,6 @@ export component MainWindow inherits Window {
             }
         }
     }
-
     // Update notification modal.
     if root.update-dialog-visible: Rectangle {
         background: #14233b45;
@@ -3995,7 +3918,6 @@ export component MainWindow inherits Window {
             height: min(488px, parent.height - 32px);
             border-radius: UiRadius.surface;
             outline-color: UiSurface.edge;
-
             VerticalLayout {
                 padding: 24px;
                 spacing: 16px;
@@ -4035,7 +3957,6 @@ export component MainWindow inherits Window {
                         }
                     }
                 }
-
                 VerticalLayout {
                     vertical-stretch: 1;
                     spacing: 8px;
@@ -4086,7 +4007,6 @@ export component MainWindow inherits Window {
                         }
                     }
                 }
-
                 VerticalLayout {
                     vertical-stretch: 0;
                     spacing: 16px;
@@ -4130,7 +4050,6 @@ export component MainWindow inherits Window {
             }
         }
     }
-
     // Keep confirmation inside the app instead of relying on external native
     // dialogs and their platform-specific button labels.
     if root.update-confirm-open: Rectangle {
@@ -4213,7 +4132,6 @@ export component MainWindow inherits Window {
             }
         }
     }
-
     // Linux Wayland sessions show this advisory once per application launch.
     if root.wayland-notice-open: Rectangle {
         background: #14233b66;
@@ -4226,7 +4144,6 @@ export component MainWindow inherits Window {
             height: wayland-notice-content.preferred-height;
             border-radius: UiRadius.surface;
             outline-color: UiSurface.edge;
-
             wayland-notice-content := VerticalLayout {
                 padding: 24px; spacing: 18px;
                 VerticalLayout {
@@ -4245,11 +4162,9 @@ export component MainWindow inherits Window {
                         wrap: word-wrap;
                     }
                 }
-
                 FlatSurface {
                     background: #fff8eb;
                     outline-color: UiSurface.edge;
-
                     border-radius: UiRadius.surface;
                     VerticalLayout {
                         padding: 14px; spacing: 8px;
@@ -4268,11 +4183,9 @@ export component MainWindow inherits Window {
                         }
                     }
                 }
-
                 FlatSurface {
                     background: #f3f7fd;
                     outline-color: UiSurface.edge;
-
                     border-radius: UiRadius.surface;
                     VerticalLayout {
                         padding: 14px; spacing: 8px;
@@ -4291,7 +4204,6 @@ export component MainWindow inherits Window {
                         }
                     }
                 }
-
                 SurfaceSeparator { height: 1px; outline-color: UiSurface.separator; }
                 HorizontalLayout {
                     height: 34px; alignment: end;
@@ -4309,7 +4221,6 @@ export component MainWindow inherits Window {
             }
         }
     }
-
     // Portable Windows builds prompt for the optional lock-screen service.
     if root.portable-service-dialog-open: Rectangle {
         background: #15223835;
@@ -4338,7 +4249,6 @@ export component MainWindow inherits Window {
             secondary-action => { root.cancel-portable-service(); }
         }
     }
-
     if root.portable-service-suppressed-notice-open: Rectangle {
         background: #15223835;
         z: 51;
@@ -4355,7 +4265,6 @@ export component MainWindow inherits Window {
         }
     }
     }
-
     if root.gallery-mode && root.gallery-network-open: GalleryNetworkDialog {
         x: 0px; y: root.titlebar-height;
         width: root.width; height: root.height - self.y;
@@ -4363,14 +4272,12 @@ export component MainWindow inherits Window {
         devices: root.gallery-network-devices;
         close => { root.gallery-network-open = false; focus-sink.focus(); }
     }
-
     // Ignore clicks against moving cards and duplicate fullscreen requests.
     if root.gallery-transitioning: TouchArea {
         x: 0px; y: root.titlebar-height;
         width: root.width; height: root.height - self.y;
         z: 250;
     }
-
     if root.custom-titlebar: FlatSurface {
         x: 0px;
         y: 0px;
@@ -4457,8 +4364,6 @@ export component MainWindow inherits Window {
             }
         }
     }
-
-
     // ---- 会员区：★ 会员等级胶囊 + 圆形头像；点头像展开会员信息与设备列表 ----
     in-out property <bool> account-open: false;
     in-out property <string> account-plan-label: "免费版";
@@ -4500,7 +4405,6 @@ export component MainWindow inherits Window {
     callback account-rename-submit();
     callback account-rename-cancel();
     callback account-sign-out();
-
     if root.account-inbox-open: Rectangle {
         x: 0; y: 0;
         width: parent.width;
@@ -4622,7 +4526,6 @@ export component MainWindow inherits Window {
             }
         }
     }
-
     if root.account-open: Rectangle {
         x: 0; y: 0;
         width: parent.width;

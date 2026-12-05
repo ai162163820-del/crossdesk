@@ -728,8 +728,8 @@
       "tr": "Yenilemek için aşağı çekin",
       "he": "משיכה למטה לרענון"
     },
-    "下载完成后将关闭 CrossDesk 并安装更新，当前连接和文件传输会中断。安装需要系统授权，完成后重新启动。是否继续？": {
-      "zh-Hans": "下载完成后将关闭 CrossDesk 并安装更新，当前连接和文件传输会中断。安装需要系统授权，完成后重新启动。是否继续？",
+    "下载完成后将关闭 6gliveDesk 并安装更新，当前连接和文件传输会中断。安装需要系统授权，完成后重新启动。是否继续？": {
+      "zh-Hans": "下载完成后将关闭 6gliveDesk 并安装更新，当前连接和文件传输会中断。安装需要系统授权，完成后重新启动。是否继续？",
       "en": "CrossDesk will close after downloading the update. Connections and file transfers will be interrupted. Installation requires system authorization, then CrossDesk will restart. Continue?",
       "ru": "После загрузки CrossDesk закроется для обновления. Соединения и передача файлов будут прерваны. Потребуется разрешение системы, затем приложение перезапустится. Продолжить?",
       "zh-Hant": "下載完成後將關閉 CrossDesk 並安裝更新，當前連線和檔案傳輸會中斷。安裝需要系統授權，完成後重新啟動。是否繼續？",
@@ -14856,7 +14856,7 @@
     "install_update": "安装更新",
     "retry_update": "重试更新",
     "manual_download": "手动下载",
-    "install_update_confirm": "下载完成后将关闭 CrossDesk 并安装更新，当前连接和文件传输会中断。安装需要系统授权，完成后重新启动。是否继续？",
+    "install_update_confirm": "下载完成后将关闭 6gliveDesk 并安装更新，当前连接和文件传输会中断。安装需要系统授权，完成后重新启动。是否继续？",
     "update_preparing": "正在准备更新…",
     "update_install_failed": "更新未完成，可重试或手动安装。",
     "update_install_failed_manual": "更新未完成，请手动下载安装。",
@@ -15242,7 +15242,7 @@
       "Wayland 会话提示",
       "© 2026 JUNKUN DI。保留所有权利。",
       "上下拖动，调整缩略图与主画面大小",
-      "下载完成后将关闭 CrossDesk 并安装更新，当前连接和文件传输会中断。安装需要系统授权，完成后重新启动。是否继续？",
+      "下载完成后将关闭 6gliveDesk 并安装更新，当前连接和文件传输会中断。安装需要系统授权，完成后重新启动。是否继续？",
       "不再提醒",
       "不填端口时，默认使用 52888",
       "丢包  ",
