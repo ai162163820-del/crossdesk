@@ -31,5 +31,8 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- 开发验收入口（Release 会自行 finish）：adb 启动 Android 被控端 P0 -->
+        <activity android:name=".P0HostActivity" android:exported="true"
+            android:excludeFromRecents="true" android:theme="@style/AppTheme" />
     </application>
 </manifest>
