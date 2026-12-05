@@ -140,6 +140,7 @@ bool SupportedInstallation(const fs::path& application) {
   const auto local_appdata = [] {
     PWSTR base = nullptr;
     if (FAILED(SHGetKnownFolderPath(FOLDERID_LocalAppData, 0, nullptr, &base)))
+    throw std::runtime_error("Cannot locate update storage");
       return fs::path();
     const fs::path result(base);
     CoTaskMemFree(base);
@@ -165,9 +166,11 @@ bool IsPrivileged() {
 
 fs::path PrivateDirectory() {
   PWSTR base = nullptr;
-  if (FAILED(SHGetKnownFolderPath(IsPrivileged() ? FOLDERID_ProgramData : FOLDERID_LocalAppData,
-      0, nullptr, &base))) throw std::runtime_error("Cannot locate update storage");
-  const fs::path directory = fs::path(base) / (L"CrossDesk-update-" + Wide(RandomId()));
+  // 统一放 LocalAppData：ProgramData 在部分机器上受限，创建失败会让下载阶段卡住。
+  if (FAILED(SHGetKnownFolderPath(FOLDERID_LocalAppData, 0, nullptr, &base))) {
+    throw std::runtime_error("Cannot locate update storage");
+  }
+  const fs::path directory = fs::path(base) / (L"6glive-desk-update-" + Wide(RandomId()));
   CoTaskMemFree(base);
   std::wstring acl = IsPrivileged() ? L"O:BAG:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)"
                                     : L"D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)";
