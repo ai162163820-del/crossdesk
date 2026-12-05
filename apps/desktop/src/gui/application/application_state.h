@@ -46,10 +46,17 @@ struct InteractionState {
 
 struct UpdateState {
   bool update_available_ = false;
+  // 用户点了「仍然更新」：忽略会话，下载完立即提交安装。
+  bool force_update_install_ = false;
   std::string latest_version_;
   std::string release_name_;
   std::string release_notes_;
   std::string release_date_;
+  // 「更新内容」弹窗优先显示服务端 version.json 的 releaseNotes（本版真实内容）；
+  // 只有还没拉到清单（离线/首启）时才回退到编译期嵌入的 release-notes.json——
+  // 那是上游的固定文案，跟我们发的版本对不上。
+  std::vector<std::string> welcome_release_notes_;
+  std::chrono::steady_clock::time_point release_welcome_pending_since_{};
 };
 
 struct UiState {

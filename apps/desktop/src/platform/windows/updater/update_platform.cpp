@@ -314,8 +314,53 @@ void RestoreServices() {
 }
 
 std::vector<std::string> RestartArguments() { return {}; }
+namespace {
+// 用 shell 的 open 动词拉起 GUI（拿到正常用户令牌与桌面），并确认它没有立刻退出。
+bool LaunchAndConfirm(const fs::path& executable) {
+  const auto cwd = executable.parent_path();
+  SHELLEXECUTEINFOW execution{sizeof(execution)};
+  execution.fMask = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI;
+  execution.lpVerb = L"open";
+  execution.lpFile = executable.c_str();
+  execution.lpDirectory = cwd.c_str();
+  execution.nShow = SW_SHOWNORMAL;
+  if (!ShellExecuteExW(&execution) || !execution.hProcess) return false;
+  const bool alive = WaitForSingleObject(execution.hProcess, 5000) == WAIT_TIMEOUT;
+  CloseHandle(execution.hProcess);
+  return alive;
+}
+}  // namespace
+
+void ScheduleDetachedRelaunch(const fs::path& application, int delay_seconds) {
+  // 用当前用户令牌启动一个游离的 cmd：等安装器跑完再把客户端拉起来。
+  // 不依赖更新助手或安装器创建的任务，窗口一定出现在本用户桌面上。
+  if (delay_seconds < 0) delay_seconds = 0;
+  std::wstring command = L"cmd.exe /c ping -n " +
+      std::to_wstring(delay_seconds + 1) + L" 127.0.0.1 >nul & start \"\" \"" +
+      application.wstring() + L"\"";
+  STARTUPINFOW startup{sizeof(startup)};
+  PROCESS_INFORMATION process{};
+  auto create = [&](DWORD flags) {
+    return CreateProcessW(nullptr, command.data(), nullptr, nullptr, FALSE,
+                          flags, nullptr, nullptr, &startup, &process) != 0;
+  };
+  if (!create(CREATE_NO_WINDOW | DETACHED_PROCESS | CREATE_BREAKAWAY_FROM_JOB) &&
+      !create(CREATE_NO_WINDOW | DETACHED_PROCESS)) {
+    throw std::runtime_error("Cannot schedule application relaunch");
+  }
+  CloseHandle(process.hThread);
+  CloseHandle(process.hProcess);
+}
 void Restart(const fs::path& application, const std::vector<std::string>&) {
-  Launch(application, {});
+  // 安装完成后必须把客户端拉回来。以前只 CreateProcess 一次、不校验结果，
+  // 进程立刻退出也悄无声息，用户看到的就是"安装没有成功"。
+  for (int attempt = 1; attempt <= 2; ++attempt) {
+    if (LaunchAndConfirm(application)) {
+      return;
+    }
+    std::this_thread::sleep_for(std::chrono::seconds(2));
+  }
+  throw std::runtime_error("The application did not start after the update");
 }
 
 std::shared_ptr<void> PinHelper(const fs::path& helper) {

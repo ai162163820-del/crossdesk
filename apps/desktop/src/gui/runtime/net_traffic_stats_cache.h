@@ -7,9 +7,11 @@
 #ifndef _NET_TRAFFIC_STATS_CACHE_H_
 #define _NET_TRAFFIC_STATS_CACHE_H_
 
+#include <algorithm>
 #include <atomic>
 #include <cstring>
 #include <mutex>
+#include <optional>
 #include <string>
 
 #include "minirtc.h"
@@ -111,10 +113,19 @@ class NetTrafficStatsCache {
   void ResetLatency() { connection_latency_.Reset(); }
 
   bool HasRecentReport(Clock::time_point now = Clock::now()) const {
+    const auto age = LastReportAgeMs(now);
+    return age.has_value() && *age < 3000;
+  }
+
+  // 距离上次网络统计报告过去了多久；从未收到报告时返回 nullopt。
+  // 报告由传输层周期性推送，对端消失（进程被杀、断网）后会停止，
+  // 因此这是"会话是否还活着"的一个与画面内容无关的证据。
+  std::optional<int64_t> LastReportAgeMs(Clock::time_point now = Clock::now()) const {
     const auto last_report = last_report_ms_.load(std::memory_order_relaxed);
+    if (last_report <= 0) return std::nullopt;
     const auto now_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
                             now.time_since_epoch()).count();
-    return last_report > 0 && now_ms - last_report < 3000;
+    return std::max<int64_t>(0, now_ms - last_report);
   }
 
   void Reset() {

@@ -148,6 +148,7 @@ installApp:
     WriteRegDWORD HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\${UNINSTALL_REG_KEY}" "NoModify" 1
     WriteRegDWORD HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\${UNINSTALL_REG_KEY}" "NoRepair" 1
     WriteRegStr HKCU "Software\${PRODUCT_NAME}" "InstallDir" "$INSTDIR"
+    Call LaunchClientAfterSilentInstall
 SectionEnd
 
 Section -AdditionalIcons
@@ -398,4 +399,22 @@ unplug_loop:
     SetRegView lastused
 
 done:
+FunctionEnd
+
+; 自动更新走静默安装（/S）。更新助手在部分机器上拿不到交互桌面令牌，
+; 表现就是"装完了没有任何窗口"。这里用任务计划以当前交互用户身份把客户端
+; 拉起来：创建 → 立即运行 → 删除。非静默安装由完成页的"运行"复选框负责。
+Function LaunchClientAfterSilentInstall
+    IfSilent 0 done
+    ReadEnvStr $1 USERNAME
+    nsExec::ExecToLog 'schtasks /Create /TN 6gliveDeskPostUpdate /TR $\"$INSTDIR\6glive-desk.exe$\" /SC ONCE /ST 23:59 /RU $1 /IT /F'
+    Pop $0
+    DetailPrint "Post-update launch: create task -> $0"
+    nsExec::ExecToLog 'schtasks /Run /TN 6gliveDeskPostUpdate'
+    Pop $0
+    DetailPrint "Post-update launch: run task -> $0"
+    Sleep 2500
+    nsExec::ExecToLog 'schtasks /Delete /TN 6gliveDeskPostUpdate /F'
+    Pop $0
+    done:
 FunctionEnd

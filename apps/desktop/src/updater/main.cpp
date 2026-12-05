@@ -5,6 +5,8 @@
 #include <nlohmann/json.hpp>
 #include <chrono>
 #include <future>
+#include <fstream>
+#include <ctime>
 #include <iostream>
 #include <optional>
 #include <thread>
@@ -21,6 +23,28 @@ struct Request {
   Artifact artifact;
   std::vector<std::string> restart_arguments;
 };
+// 更新器以前一行日志都不写，出问题只能靠猜。写入 job 目录，并镜像到用户
+// 日志目录（job 目录带私有 ACL，现场排查时不方便读）。
+void AppendLog(const fs::path& job, const std::string& line) {
+  try {
+    const std::time_t now = std::time(nullptr);
+    std::tm local{};
+#ifdef _WIN32
+    localtime_s(&local, &now);
+#else
+    localtime_r(&now, &local);
+#endif
+    char stamp[32]{};
+    std::strftime(stamp, sizeof(stamp), "%Y-%m-%d %H:%M:%S", &local);
+    const std::string entry = std::string(stamp) + " " + line + "\n";
+    std::ofstream(job / "coordinator.log", std::ios::app) << entry;
+    const auto logs = job.parent_path() / "6glive desk" / "logs";
+    std::error_code ignored;
+    fs::create_directories(logs, ignored);
+    std::ofstream(logs / "updater.log", std::ios::app) << entry;
+  } catch (const std::exception&) {
+  }
+}
 Request ReadRequest(const fs::path& job) {
   const auto request = nlohmann::json::parse(ReadText(job / "request.json"));
   const auto application = fs::u8path(request.at("application").get<std::string>());
@@ -32,7 +56,8 @@ Request ReadRequest(const fs::path& job) {
 }
 
 void WaitForCommit(const fs::path& job, const char* marker = "commit") {
-  const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(120);
+  // 会话进行中时客户端会推迟提交；这里必须能等，否则会提前放弃并删掉已下载的包。
+  const auto deadline = std::chrono::steady_clock::now() + std::chrono::hours(12);
   while (true) {
     if (fs::exists(job / "cancel"))
       throw std::runtime_error("Update cancelled before application exit");
@@ -156,8 +181,12 @@ int Coordinate(const fs::path& job) {
       if (code != 0) throw std::runtime_error("Installation failed or authorization was cancelled (code " +
                                               std::to_string(code) + ")");
       success = true;
+      AppendLog(job, "install: completed");
     }
-  } catch (const std::exception& exception) { error = exception.what(); }
+  } catch (const std::exception& exception) {
+    error = exception.what();
+    AppendLog(job, std::string("error: ") + error);
+  }
 #ifndef _WIN32
   if (elevated.valid()) {
     try { WriteText(job / "cancel", "cancel\n"); } catch (const std::exception&) {}
@@ -174,7 +203,9 @@ int Coordinate(const fs::path& job) {
 #endif
   if (committed && exited) {
     try {
+      AppendLog(job, "restart: launching the application");
       Restart(application, restart_arguments);
+      AppendLog(job, "restart: launched, waiting for startup confirmation");
       if (success) {
         const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(90);
         while (!fs::exists(job / "started") && std::chrono::steady_clock::now() < deadline)

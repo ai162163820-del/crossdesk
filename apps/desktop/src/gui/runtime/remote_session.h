@@ -154,6 +154,10 @@ struct RemoteSession {
   // ICE 抖动容忍：Disconnected 不立刻拆会话，等 10 秒看能否自愈
   // （下载打满链路时常见，秒级抖动不该断开重连）。
   std::atomic<int64_t> disconnected_since_ms_{0};
+  // 最后一次确认该会话还活着的时刻（收到视频帧或连接状态变化）。对端进程
+  // 消失时传输层可能不再上报 Closed/Failed，会话记录会永远停在 Connected；
+  // GUI 线程用这个时间戳识别这种"僵尸会话"，避免自动更新被无限推迟。
+  std::atomic<int64_t> last_activity_ms_{0};
   bool net_traffic_stats_button_pressed_ = false;
   bool enable_mouse_control_ = true;
   bool mouse_controller_is_started_ = false;

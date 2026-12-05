@@ -241,6 +241,21 @@ function setup_targets()
         set_default(false)
         add_files("apps/desktop/tests/connection_status_protocol_test.cpp")
 
+    -- 水印渲染（纯 CPU + 内置点阵字体），不依赖任何平台字体栈。
+    target("watermark_test")
+        set_kind("binary")
+        set_default(false)
+        add_includedirs("apps/desktop/src/gui/features/watermark")
+        add_files("apps/desktop/tests/watermark_test.cpp",
+            "apps/desktop/src/gui/features/watermark/watermark.cpp")
+
+    -- 自动更新被"残留会话"永久推迟的回归护栏：钉住"真实会话不被误杀"的判定规则。
+    target("session_liveness_test")
+        set_kind("binary")
+        set_default(false)
+        add_includedirs("apps/desktop/src/gui")
+        add_files("apps/desktop/tests/session_liveness_test.cpp")
+
     target("video_callback_lifetime_test")
         set_kind("binary")
         set_default(false)
@@ -779,7 +794,8 @@ function setup_targets()
             "apps/desktop/src/platform/common/gui/service_status_runtime.cpp",
             "apps/desktop/src/gui/features/devices/*.cpp", "apps/desktop/src/gui/features/input/*.cpp",
             "apps/desktop/src/gui/features/clipboard/*.cpp", "apps/desktop/src/gui/features/file_transfer/*.cpp",
-            "apps/desktop/src/gui/features/settings/*.cpp", "apps/desktop/src/gui/features/gallery/*.cpp")
+            "apps/desktop/src/gui/features/settings/*.cpp", "apps/desktop/src/gui/features/gallery/*.cpp",
+            "apps/desktop/src/gui/features/watermark/*.cpp")
         -- Only these translation units consume the application version. Keep
         -- version changes out of the flags for media and the rest of the GUI.
         add_files("apps/desktop/src/gui/application/gui_application.cpp",

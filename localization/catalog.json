@@ -730,17 +730,17 @@
     },
     "下载完成后将关闭 6gliveDesk 并安装更新，当前连接和文件传输会中断。安装需要系统授权，完成后重新启动。是否继续？": {
       "zh-Hans": "下载完成后将关闭 6gliveDesk 并安装更新，当前连接和文件传输会中断。安装需要系统授权，完成后重新启动。是否继续？",
-      "en": "CrossDesk will close after downloading the update. Connections and file transfers will be interrupted. Installation requires system authorization, then CrossDesk will restart. Continue?",
-      "ru": "После загрузки CrossDesk закроется для обновления. Соединения и передача файлов будут прерваны. Потребуется разрешение системы, затем приложение перезапустится. Продолжить?",
-      "zh-Hant": "下載完成後將關閉 CrossDesk 並安裝更新，當前連線和檔案傳輸會中斷。安裝需要系統授權，完成後重新啟動。是否繼續？",
-      "ja": "アップデートをダウンロードした後、CrossDeskは閉じます。接続とファイル転送は中断されます。インストールにはシステム認証が必要です。その後、CrossDeskが再起動します。続く？",
-      "ko": "업데이트를 다운로드한 후CrossDesk가 종료됩니다. 연결 및 파일 전송이 중단됩니다. 설치하려면 시스템 인증이 필요하며, 그런 다음CrossDesk가 다시 시작됩니다. 계속하다?",
-      "de": "CrossDesk wird nach dem Herunterladen des Updates geschlossen. Verbindungen und Dateiübertragungen werden unterbrochen. Für die Installation ist eine Systemautorisierung erforderlich. Anschließend wird CrossDesk neu gestartet. Weitermachen?",
-      "fr": "CrossDesk se fermera après le téléchargement de la mise à jour. Les connexions et les transferts de fichiers seront interrompus. L'installation nécessite une autorisation du système, puis CrossDesk redémarrera. Continuer?",
-      "es": "CrossDesk se cerrará después de descargar la actualización. Se interrumpirán las conexiones y transferencias de archivos. La instalación requiere autorización del sistema, luego CrossDesk se reiniciará. ¿Continuar?",
-      "pt-BR": "CrossDesk será fechado após o download da atualização. As conexões e transferências de arquivos serão interrompidas. A instalação requer autorização do sistema e o CrossDesk será reiniciado. Continuar?",
-      "tr": "Güncelleme indirildikten sonra CrossDesk kapanacak ve kurulum başlayacak. Bağlantılar ve dosya aktarımları kesilecek. Kurulum için sistem onayı gerekir. Ardından CrossDesk yeniden başlayacak. Devam edilsin mi?",
-      "he": "אחרי ההורדה CrossDesk ייסגר ויתקין את העדכון. החיבורים והעברות הקבצים הפעילים ייקטעו. ההתקנה דורשת אישור מערכת, ובסיומה CrossDesk יופעל מחדש. להמשיך?"
+      "en": "6gliveDesk will close after downloading the update. Connections and file transfers will be interrupted. Installation requires system authorization, then 6gliveDesk will restart. Continue?",
+      "ru": "После загрузки 6gliveDesk закроется для обновления. Соединения и передача файлов будут прерваны. Потребуется разрешение системы, затем приложение перезапустится. Продолжить?",
+      "zh-Hant": "下載完成後將關閉 6gliveDesk 並安裝更新，當前連線和檔案傳輸會中斷。安裝需要系統授權，完成後重新啟動。是否繼續？",
+      "ja": "アップデートをダウンロードした後、6gliveDeskは閉じます。接続とファイル転送は中断されます。インストールにはシステム認証が必要です。その後、6gliveDeskが再起動します。続く？",
+      "ko": "업데이트를 다운로드한 후6gliveDesk가 종료됩니다. 연결 및 파일 전송이 중단됩니다. 설치하려면 시스템 인증이 필요하며, 그런 다음6gliveDesk가 다시 시작됩니다. 계속하다?",
+      "de": "6gliveDesk wird nach dem Herunterladen des Updates geschlossen. Verbindungen und Dateiübertragungen werden unterbrochen. Für die Installation ist eine Systemautorisierung erforderlich. Anschließend wird 6gliveDesk neu gestartet. Weitermachen?",
+      "fr": "6gliveDesk se fermera après le téléchargement de la mise à jour. Les connexions et les transferts de fichiers seront interrompus. L'installation nécessite une autorisation du système, puis 6gliveDesk redémarrera. Continuer?",
+      "es": "6gliveDesk se cerrará después de descargar la actualización. Se interrumpirán las conexiones y transferencias de archivos. La instalación requiere autorización del sistema, luego 6gliveDesk se reiniciará. ¿Continuar?",
+      "pt-BR": "6gliveDesk será fechado após o download da atualização. As conexões e transferências de arquivos serão interrompidas. A instalação requer autorização do sistema e o 6gliveDesk será reiniciado. Continuar?",
+      "tr": "Güncelleme indirildikten sonra 6gliveDesk kapanacak ve kurulum başlayacak. Bağlantılar ve dosya aktarımları kesilecek. Kurulum için sistem onayı gerekir. Ardından 6gliveDesk yeniden başlayacak. Devam edilsin mi?",
+      "he": "אחרי ההורדה 6gliveDesk ייסגר ויתקין את העדכון. החיבורים והעברות הקבצים הפעילים ייקטעו. ההתקנה דורשת אישור מערכת, ובסיומה 6gliveDesk יופעל מחדש. להמשיך?"
     },
     "不再提醒": {
       "zh-Hans": "不再提醒",

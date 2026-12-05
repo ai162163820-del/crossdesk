@@ -11,12 +11,16 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdlib>
+#include <ctime>
+#include <string>
+#include <vector>
 #include <utility>
 
 #include "device_controller_factory.h"
 #include "screen_capturer_factory.h"
 #include "platform.h"
 #include "rd_log.h"
+#include "features/watermark/watermark.h"
 #include "runtime/gui_runtime.h"
 #include "speaker_capturer_factory.h"
 #if defined(__linux__) && !defined(__OHOS__)
@@ -32,6 +36,30 @@ namespace crossdesk {
 namespace {
 
 constexpr uint64_t kCaptureResumeKeyFrameGapMs = 500;
+
+// 水印文字：登录邮箱（未登录时只有时间）。时间按秒缓存，避免每帧都格式化。
+std::string WatermarkLabel(const std::string& identity) {
+  static thread_local std::time_t cached_second = 0;
+  static thread_local std::string cached_stamp;
+  const std::time_t second = std::chrono::system_clock::to_time_t(
+      std::chrono::system_clock::now());
+  if (second != cached_second) {
+    cached_second = second;
+    std::tm local{};
+#ifdef _WIN32
+    localtime_s(&local, &second);
+#else
+    localtime_r(&second, &local);
+#endif
+    char stamp[32]{};
+    std::strftime(stamp, sizeof(stamp), "%Y-%m-%d %H:%M", &local);
+    cached_stamp = stamp;
+  }
+  std::string label = identity;
+  if (!label.empty()) label += "  ";
+  label += cached_stamp;
+  return label;
+}
 constexpr auto kFrameDeadlineTolerance = std::chrono::milliseconds(1);
 #if defined(_WIN32) || defined(__OHOS__)
 constexpr auto kKeyboardCaptureRetryDelay = std::chrono::seconds(1);
@@ -261,7 +289,33 @@ int SessionDeviceManager::InitializeScreenCapturer() {
         frame.height = height;
 
         frame.native_frame = native_frame;
-        const auto send_started = std::chrono::steady_clock::now();
+        // 企业水印：送编码前叠加「账号邮箱 + 时间」。开启时强制走 CPU NV12
+        // （GPU 原生帧先回读一次），只有开启水印才会付出这次拷贝。
+        std::vector<unsigned char> watermarked_frame;
+        if (owner_.config_center_->IsWatermarkEnabled() && width > 0 &&
+            height > 0) {
+          const size_t nv12_size = static_cast<size_t>(width) *
+                                   static_cast<size_t>(height) * 3 / 2;
+          if (native_frame && native_frame->copy_to_nv12 && native_frame->owner) {
+            watermarked_frame.resize(nv12_size);
+            if (native_frame->copy_to_nv12(native_frame->owner,
+                                           watermarked_frame.data(),
+                                           nv12_size) != 0) {
+              watermarked_frame.clear();
+              LOG_WARN("Watermark: copy_to_nv12 failed, frame sent as-is");
+            }
+          } else if (data && static_cast<size_t>(size) >= nv12_size) {
+            watermarked_frame.assign(data, data + nv12_size);
+          }
+          if (!watermarked_frame.empty()) {
+            watermark::Canvas canvas{watermarked_frame.data(), width, height,
+                                     width};
+            watermark::Apply(canvas, WatermarkLabel(owner_.watermark_identity_), 30);
+            frame.data = reinterpret_cast<const char*>(watermarked_frame.data());
+            frame.size = static_cast<int>(nv12_size);
+            frame.native_frame = nullptr;
+          }
+        }        const auto send_started = std::chrono::steady_clock::now();
         uint64_t send_errors = 0;
         for (const std::string &remote_id : connected_remote_ids) {
           if (owner_.managed_host_frontend_ && remote_id.rfind("lan/", 0) != 0) continue;

@@ -431,6 +431,11 @@ void PeerEventHandler::DispatchConnectionStatus(MiniRtcConnectionStatus status,
     }
     runtime->is_client_mode_ = true;
     props->connection_status_.store(status);
+    // 任何连接状态变化都算一次生命迹象；GUI 线程用这个时间戳区分
+    // "真的还连着"与"对端消失后残留的记录"。
+    props->last_activity_ms_.store(
+        std::chrono::duration_cast<std::chrono::milliseconds>(
+            std::chrono::steady_clock::now().time_since_epoch()).count());
     // 记录进入连接流程的时间，供 GUI 线程看门狗使用。
     if (status == MiniRtcConnectionStatus::MiniRtcConnectionConnecting ||
         status == MiniRtcConnectionStatus::MiniRtcConnectionGathering) {

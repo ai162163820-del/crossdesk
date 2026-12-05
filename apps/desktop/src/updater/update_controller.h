@@ -19,7 +19,8 @@ class Controller {
   bool Available(const std::string& envelope) const;
   void Start(const std::string& envelope);
   // Returns true only after a live helper has acknowledged the prepared job.
-  bool Poll();
+  // allow_install=false 时，下载/校验完成后保持准备态，不写 commit、不退出。
+  bool Poll(bool allow_install = true);
   void Cancel();
   void ConfirmStartup();
   State state() const { return state_; }

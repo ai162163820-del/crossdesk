@@ -231,6 +231,9 @@ int ConfigCenter::Load() {
       ini_->GetBoolValue(section_, "save_remote_previews", true));
   pause_video_when_minimized_.store(
       ini_->GetBoolValue(section_, "pause_video_when_minimized", true));
+  // 企业水印：默认关闭，开启后被控端在画面上叠加「账号邮箱 + 时间」。
+  watermark_enabled_.store(ini_->GetBoolValue(section_, "watermark", false));
+  if (watermark_enabled_.load()) LOG_INFO("Watermark overlay enabled for hosted sessions");
   auto read_sensitivity = [&](const char* key) {
     const long percent = ini_->GetLongValue(section_, key, 100);
     return IsValidInputSensitivity(percent) ? static_cast<int>(percent) : 100;
@@ -363,6 +366,7 @@ int ConfigCenter::Save() {
                     save_remote_previews_.load());
   ini_->SetBoolValue(section_, "pause_video_when_minimized",
                     pause_video_when_minimized_.load());
+  ini_->SetBoolValue(section_, "watermark", watermark_enabled_.load());
   ini_->SetLongValue(section_, "mouse_sensitivity_percent", GetMouseSensitivityPercent());
   ini_->SetBoolValue(section_, "portable_service_prompt_suppressed",
                     portable_service_prompt_suppressed_);
@@ -782,6 +786,17 @@ int ConfigCenter::SetPauseVideoWhenMinimized(bool enabled) {
   return 0;
 }
 
+int ConfigCenter::SetWatermarkEnabled(bool enabled) {
+  if (StoreValues({{"watermark", enabled ? "true" : "false"}}) != 0) {
+    return -1;
+  }
+  watermark_enabled_.store(enabled);
+  return 0;
+}
+
+bool ConfigCenter::IsWatermarkEnabled() const {
+  return watermark_enabled_.load();
+}
 bool ConfigCenter::IsPauseVideoWhenMinimized() const {
   return pause_video_when_minimized_.load();
 }

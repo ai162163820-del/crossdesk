@@ -83,6 +83,8 @@ class GuiRuntime : protected gui_detail::GuiState {
   std::vector<std::string> ConnectedControllers();
   std::unique_ptr<lan::SessionManager> lan_;
   std::string lan_error_, lan_expected_key_;
+  // 企业水印里的身份（登录邮箱；未登录为空时只显示时间）。
+  std::string watermark_identity_;
   bool lan_saved_password_ = false;
   std::shared_ptr<lan::Session> lan_connecting_;
   bool lan_stopping_ = false;

@@ -25,6 +25,8 @@ void WaitForApplicationExit(const fs::path& application);
 void InstallPackage(const fs::path& package, const fs::path& application);
 std::vector<std::string> RestartArguments();
 void Restart(const fs::path& application, const std::vector<std::string>& arguments);
+// 兜底：当前用户会话里延迟拉起客户端（不依赖更新助手/安装器）。
+void ScheduleDetachedRelaunch(const fs::path& application, int delay_seconds);
 void RestoreServices();
 // Pin relocated helper files against changes during elevation (Windows).
 std::shared_ptr<void> PinHelper(const fs::path& helper);

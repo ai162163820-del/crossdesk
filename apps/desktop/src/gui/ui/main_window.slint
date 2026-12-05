@@ -761,6 +761,8 @@ export component MainWindow inherits Window {
         if root.update-install-busy { root.update-confirm-open = false; }
     }
     in property <string> update-install-status: "";
+    // 非空时在更新面板上多显示一个按钮，仅由 C++ 在"因会话推迟"时设置。
+    in property <string> update-install-force-text: "";
     private property <string> update-action-text: !root.update-install-available ? UiStrings.download
         : root.update-install-failed && !root.update-install-busy ? UiStrings.retry-update : UiStrings.install-update;
     in property <UpdateCheckStatus> update-check-status: idle;
@@ -872,6 +874,8 @@ export component MainWindow inherits Window {
     callback open-download;
     callback open-manual-download;
     callback confirm-update;
+    // 「仍然更新」：用户明确表示忽略正在进行的远程会话，立即安装。
+    callback force-install-update;
     callback cancel-update;
     callback open-website;
     callback open-afdian-sponsor;
@@ -4036,7 +4040,17 @@ export component MainWindow inherits Window {
                             clicked => { root.open-manual-download(); }
                             manual-download-metrics := Text { visible: false; text: UiStrings.download; font-size: 12px; }
                         }
-                        WorkbenchButton {
+                        // 会话进行中时，给用户一条"我知道，现在就装"的出口，
+                        // 而不是只能等会话结束或放弃更新。
+                        if root.update-install-force-text != "" && !root.update-install-busy: WorkbenchButton {
+                            width: max(110px, force-update-metrics.preferred-width + 24px);
+                            height: 34px;
+                            primary: true;
+                            text: root.update-install-force-text;
+                            clicked => { root.force-install-update(); }
+                            force-update-metrics := Text { visible: false; text: root.update-install-force-text; font-size: 12px; }
+                        }
+                        if root.update-install-force-text == "": WorkbenchButton {
                             width: max(110px, update-action-metrics.preferred-width + 24px);
                             height: 34px;
                             primary: true;

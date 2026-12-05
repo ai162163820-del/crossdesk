@@ -3,14 +3,40 @@
 #include "common/filesystem_utf8.h"
 #include "rd_log.h"
 
+#include <app_version.h>
 #include <nlohmann/json.hpp>
 #include <stdexcept>
 
 namespace crossdesk::updater {
+namespace {
+// 上一次更新装完了但没等到"启动确认"：只要当前程序已经是目标版本，就按成功
+// 处理，清掉指针，而不是每次启动都弹"上次更新被中断"。
+bool InstalledVersionMatches(const fs::path& job) {
+  try {
+    const auto request = nlohmann::json::parse(ReadText(job / "request.json"));
+    const auto artifact = VerifyEnvelope(request.at("envelope").get<std::string>(),
+                                         PublicKey(), PlatformKey(ExecutablePath()),
+                                         "0.0.0");
+    // 当前版本已经 >= 目标版本，说明这次更新其实落地了（只是可能没等到确认，
+    // 或者指针是上一版留下的）。比"完全相等"更宽容，免得旧指针一直弹错。
+    return !IsNewerVersion(BuildVersion(), artifact.version);
+  } catch (const std::exception&) {
+    return false;
+  }
+}
+}  // namespace
+
 Controller::Controller(fs::path cache) : cache_(std::move(cache)) {
   // A previous result survives a restart. Incomplete jobs are never replayed.
   try {
     const auto previous = PathFromUtf8(ReadText(cache_ / "last-update", 32768));
+    if (InstalledVersionMatches(previous)) {
+      // 安装其实已经完成，只是上次没等到启动确认——自愈，别吓用户。
+      // 必须先补写 started：更新助手要靠它确认"新程序起来了"，否则会判失败。
+      WriteText(previous / "started", "started\n");
+      fs::remove(cache_ / "last-update");
+      return;
+    }
     if (!fs::exists(previous / "result.json")) {
       state_ = State::Failed;
       error_ = "The previous update was interrupted. Download and retry.\n" + PathUtf8(previous);
@@ -31,6 +57,12 @@ Controller::Controller(fs::path cache) : cache_(std::move(cache)) {
 void Controller::ConfirmStartup() {
   try {
     const auto previous = PathFromUtf8(ReadText(cache_ / "last-update", 32768));
+    if (InstalledVersionMatches(previous)) {
+      // 已经跑在目标版本上：补写启动确认并清掉指针。
+      WriteText(previous / "started", "started\n");
+      fs::remove(cache_ / "last-update");
+      return;
+    }
     const auto result = nlohmann::json::parse(ReadText(previous / "result.json"));
     if (!result.value("success", false)) return;
     const auto request = nlohmann::json::parse(ReadText(previous / "request.json"));
@@ -94,7 +126,10 @@ void Controller::Start(const std::string& envelope) {
         LOG_INFO("Update downloading: {} -> {}", artifact.url, PathUtf8(job / artifact.filename));
         DownloadPackage(artifact, job / artifact.filename, progress_, cancel_);
         if (cancel_) throw std::runtime_error("Update cancelled");
-        LOG_INFO("Update downloaded: {} bytes", static_cast<long long>(progress_));
+        // 这里以前打印的是 progress_（0–100 的百分比），日志里的 "100 bytes"
+        // 会让人误判下载不完整；改成真实字节数。
+        LOG_INFO("Update downloaded: {} bytes",
+                 static_cast<long long>(fs::file_size(job / artifact.filename)));
         // Relocate the coordinator so package installation can replace the
         // installed helper too. Its crypto/runtime dependencies are static.
         const auto helper = job / HelperPath(application).filename();
@@ -115,7 +150,7 @@ void Controller::Start(const std::string& envelope) {
     state_ = State::Failed;
   }
 }
-bool Controller::Poll() {
+bool Controller::Poll(bool allow_install) {
   try {
     if (state_ == State::Downloading && pending_.valid() &&
         pending_.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
@@ -132,6 +167,12 @@ bool Controller::Poll() {
       throw std::runtime_error(result.value("error", std::string("Update preparation failed")));
     }
     if (fs::exists(job_ / "ready")) {
+      if (!allow_install) {
+        // 已下载并校验通过，但有会话在跑：保持准备态，等会话结束再提交。
+        // 刷新超时，避免被当成"助手没准备好"。
+        deadline_ = std::chrono::steady_clock::now() + std::chrono::minutes(5);
+        return false;
+      }
       WriteText(cache_ / "last-update", PathUtf8(job_));
       WriteText(job_ / "commit", "install\n");
       state_ = State::Ready;
@@ -143,6 +184,8 @@ bool Controller::Poll() {
     const bool cancelled = cancel_.load();
     if (state_ == State::Preparing) Cancel();
     error_ = exception.what();
+    // 异步下载失败原先只在界面里显示一行小字，日志里完全看不到原因。
+    if (!cancelled) LOG_WARN("Update failed: {}", error_);
     state_ = cancelled ? State::Idle : State::Failed;
     if (cancelled) error_.clear();
   }

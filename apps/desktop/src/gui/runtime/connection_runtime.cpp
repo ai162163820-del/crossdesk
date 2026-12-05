@@ -17,6 +17,7 @@
 #include "screen_lock.h"
 #include "runtime/device_presence_request.h"
 #include "runtime/gui_runtime.h"
+#include "runtime/session_liveness.h"
 
 namespace crossdesk {
 
@@ -24,6 +25,45 @@ namespace {
 constexpr auto kPresenceProbeTimeout = std::chrono::seconds(5);
 constexpr auto kPresenceRefreshInterval = std::chrono::seconds(30);
 constexpr auto kPresenceRetryInterval = std::chrono::seconds(1);
+// 会话"静默"多久后不再视为活动会话。真实会话每秒都会收到网络统计报告，
+// 有画面变化时还会持续收到视频帧，所以 60 秒既不会误伤正常会话，又能让
+// 僵尸会话记录（对端消失、SDK 没上报 Closed）不再永久挡住自动更新。
+constexpr int64_t kRemoteSessionIdleLimitMs = 60000;
+
+int64_t SteadyNowMs() {
+  return std::chrono::duration_cast<std::chrono::milliseconds>(
+             std::chrono::steady_clock::now().time_since_epoch())
+      .count();
+}
+
+// 判定在每个 UI tick 都会跑（有画面时约 60 次/秒），日志必须限流，
+// 否则几分钟就能写满 5MB 把日志轮转掉（1.7.101 实测就这样）。
+void LogActiveSessionThrottled() {
+  static std::atomic<int64_t> next_log_ms{0};
+  const int64_t now_ms = SteadyNowMs();
+  int64_t expected = next_log_ms.load(std::memory_order_relaxed);
+  if (now_ms < expected) return;
+  if (!next_log_ms.compare_exchange_strong(expected, now_ms + 30000,
+                                           std::memory_order_relaxed)) {
+    return;
+  }
+  LOG_INFO("HasActiveSession: remote session still connected");
+}
+
+void LogStaleSessionThrottled(const std::string& remote_id, int64_t idle_ms) {
+  static std::atomic<int64_t> next_log_ms{0};
+  const int64_t now_ms = SteadyNowMs();
+  int64_t expected = next_log_ms.load(std::memory_order_relaxed);
+  if (now_ms < expected) return;
+  if (!next_log_ms.compare_exchange_strong(expected, now_ms + 10000,
+                                           std::memory_order_relaxed)) {
+    return;
+  }
+  LOG_INFO(
+      "HasActiveSession: stale session [{}] ignored, idle={} ms "
+      "(no video frame or net report)",
+      remote_id, idle_ms);
+}
 }  // namespace
 
 bool GuiRuntime::HasActiveSession() {
@@ -38,14 +78,36 @@ bool GuiRuntime::HasActiveSession() {
     // 会话对象残留在表里会让「设置」里的连接/进程相关项被永久锁死。
     // 必须"已建立 且 当前仍 Connected"：只连过一次、或已 Disconnected 的残留会话
     // 会让更新被无限推迟（日志表现：反复 Update deferred: remote session active）。
-    if (std::any_of(remote_sessions_.begin(), remote_sessions_.end(), [](const auto& entry) {
-          return entry.second && entry.second->connection_established_ &&
-                 !entry.second->closing_ &&
-                 entry.second->connection_status_.load() ==
-                     MiniRtcConnectionStatus::MiniRtcConnectionConnected;
-        })) {
-      LOG_INFO("HasActiveSession: remote session still connected");
-      return true;
+    // 但光看状态还不够：对端进程消失时 SDK 可能不再上报 Closed/Failed，
+    // 记录会永远停在 Connected，所以再加一道"最近是否还有生命迹象"的判定。
+    const int64_t now_ms = SteadyNowMs();
+    for (const auto& [remote_id, props] : remote_sessions_) {
+      if (!props || !props->connection_established_ || props->closing_) continue;
+      if (props->connection_status_.load() !=
+          MiniRtcConnectionStatus::MiniRtcConnectionConnected) {
+        continue;
+      }
+      // LAN 直连会话走独立的 lan::SessionManager，没有网络统计报告可参照，
+      // 何时结束由它的 closed 钩子驱动；为避免把正在用的直连会话误判成残留，
+      // 这里保持旧判定（状态即可信）。
+      if (props->lan_session_) {
+        LogActiveSessionThrottled();
+        return true;
+      }
+      gui_detail::SessionLiveness liveness;
+      liveness.established = props->connection_established_;
+      liveness.closing = props->closing_.load();
+      liveness.connected = true;
+      liveness.last_activity_ms = props->last_activity_ms_.load();
+      liveness.report_age_ms = props->net_traffic_stats_.LastReportAgeMs();
+      // 判定规则集中在 session_liveness.h，单元测试钉住"真实会话不被误杀"。
+      if (gui_detail::IsActiveSession(liveness, now_ms,
+                                      kRemoteSessionIdleLimitMs)) {
+        LogActiveSessionThrottled();
+        return true;
+      }
+      LogStaleSessionThrottled(remote_id,
+                               gui_detail::IdleMs(liveness, now_ms));
     }
   }
   std::shared_lock lock(connection_status_mutex_);
@@ -660,8 +722,15 @@ void GuiRuntime::HandleSessionCleanup() {
         if (!props) continue;
         const int64_t since = props->disconnected_since_ms_.load();
         if (since <= 0 || now_ms - since < kRecoveryGraceMs) continue;
-        if (props->connection_status_.load() ==
-            MiniRtcConnectionStatus::MiniRtcConnectionConnected) {
+        // 只有"断开之后又收到过生命迹象"才算自愈。旧逻辑仅凭状态仍是
+        // Connected 就清掉计时器，可这正是没有收到 Connected 事件的僵尸
+        // 会话的样子：计时器被清零，此后永远不再超时，会话记录烂在表里，
+        // HasActiveSession() 于是永久为真（自动更新被无限推迟）。
+        const bool recovered = gui_detail::RecoveredAfterDisconnect(
+            props->connection_status_.load() ==
+                MiniRtcConnectionStatus::MiniRtcConnectionConnected,
+            since, props->last_activity_ms_.load());
+        if (recovered) {
           props->disconnected_since_ms_.store(0);
           continue;
         }

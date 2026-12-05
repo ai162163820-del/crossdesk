@@ -86,3 +86,6 @@ void Restart(const fs::path&, const std::vector<std::string>& arguments) {
   Launch("/usr/bin/crossdesk", HeadlessArguments(arguments));
 }
 }  // namespace crossdesk::updater
+
+// Linux/macOS 由更新助手负责重启；这里保留空实现以满足接口。
+void ScheduleDetachedRelaunch(const fs::path&, int) {}

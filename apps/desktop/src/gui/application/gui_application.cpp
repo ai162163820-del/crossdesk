@@ -114,6 +114,7 @@
 #include "update_checker.h"
 #if CROSSDESK_HAS_UPDATER
 #include "updater/update_controller.h"
+#include "updater/update_platform.h"
 #endif
 #include "window_geometry.h"
 #include "window_presentation.h"
@@ -1048,6 +1049,34 @@ void DragWindow(WindowHandle& component, int phase, float mouse_x,
   state.last_local_y = mouse_y;
 }
 
+// 把 version.json 的 releaseNotes 拆成逐条亮点，「更新内容」弹窗按条显示。
+// 支持纯文本换行和 markdown 列表前缀（我们的发布说明两种都会用）。
+std::vector<std::string> WelcomeNotesFromReleaseNotes(const std::string& notes) {
+  std::vector<std::string> lines;
+  std::string current;
+  auto flush = [&] {
+    const auto first = current.find_first_not_of(" \t\r");
+    if (first != std::string::npos) {
+      auto text = current.substr(
+          first, current.find_last_not_of(" \t\r") - first + 1);
+      for (const char* prefix : {"- ", "* ", "\xE2\x80\xA2 "}) {
+        if (text.rfind(prefix, 0) == 0) {
+          text.erase(0, std::strlen(prefix));
+          break;
+        }
+      }
+      if (!text.empty()) lines.push_back(text);
+    }
+    current.clear();
+  };
+  for (const char character : notes) {
+    if (character == '\n') flush();
+    else current.push_back(character);
+  }
+  flush();
+  return lines;
+}
+
 }  // namespace
 
 struct GuiApplication::StreamView {
@@ -1562,8 +1591,12 @@ void GuiApplication::InitializeUi() {
   ui_->session_end.Start();
 #endif
   const auto last_presented = config_center_->GetLastPresentedRelease();
-  ui_->main->set_release_welcome_pending(
-      last_presented.empty() || IsNewerVersion(last_presented, CROSSDESK_VERSION));
+  const bool welcome_pending =
+      last_presented.empty() || IsNewerVersion(last_presented, CROSSDESK_VERSION);
+  ui_->main->set_release_welcome_pending(welcome_pending);
+  if (welcome_pending) {
+    release_welcome_pending_since_ = std::chrono::steady_clock::now();
+  }
 #if defined(__APPLE__)
   ui_->video_scheduler.Start([this](double queued_ms) {
     for (auto& [_, view] : ui_->streams)
@@ -2364,6 +2397,8 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
   main->on_cancel_update([this] {
 #if CROSSDESK_HAS_UPDATER
     if (updater_ && updater_->busy()) updater_->Cancel();
+    force_update_install_ = false;
+    pending_update_install_ = false;
 #endif
   });
   main->on_open_manual_download([this] {
@@ -2392,25 +2427,43 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
     const auto& latest = update_checker_->latest();
     if (!updater_ || updater_->busy() || !latest ||
         !updater_->Available(latest->update_envelope)) return;
-    // 有远程会话时先不装：安装器会杀掉宿主进程，正在进行的会话会直接断掉
-    // （无人值守场景等于事故）。推迟到会话结束后再装。
-    if (HasActiveSession()) {
-      pending_update_install_ = true;
-      pending_update_envelope_ = latest->update_envelope;
-      LOG_INFO("Update deferred: remote session active");
-      for (const auto& window : {ui_->main, ui_->wall})
-        window->set_update_install_status(UiText(localization::Literal(
-            "远程会话进行中，结束后会自动安装更新",
-            localization::detail::ClampLanguageIndex(localization_language_index_))));
-      return;
-    }
+    // 会话进行中也照常下载：下载不影响会话，只有"提交安装"会等会话结束。
     updater_->Start(latest->update_envelope);
+    pending_update_install_ = true;
+    pending_update_envelope_ = latest->update_envelope;
+    force_update_install_ = false;
+    const bool session_active = HasActiveSession();
+    if (session_active)
+      LOG_INFO("Update download starting during active session; install deferred");
+    const int language =
+        localization::detail::ClampLanguageIndex(localization_language_index_);
+    for (const auto& window : {ui_->main, ui_->wall}) {
+      // 留一个显式出口：用户知道自己在做什么时，可以跳过等待立即安装。
+      window->set_update_install_force_text(session_active
+          ? UiText(localization::Literal("仍然更新", language))
+          : slint::SharedString{});
+    }
     // Disable both windows immediately, before the next polling tick.
     for (const auto& window : {ui_->main, ui_->wall}) {
       window->set_update_install_busy(updater_->busy());
       window->set_update_install_failed(
           updater_->state() == updater::Controller::State::Failed);
       window->set_update_install_status("");
+      window->set_update_install_force_text("");
+    }
+#endif
+  });
+  // 用户显式选择「仍然更新」：忽略正在进行的会话强制安装，并留下日志。
+  main->on_force_install_update([this] {
+#if CROSSDESK_HAS_UPDATER
+    if (!pending_update_install_ || !updater_) return;
+    force_update_install_ = true;
+    LOG_INFO("Update forced by user (active session ignored)");
+    for (const auto& window : {ui_->main, ui_->wall}) {
+      window->set_update_install_force_text("");
+      window->set_update_install_status(UiText(localization::Literal(
+          "正在准备安装，会话将断开",
+          localization::detail::ClampLanguageIndex(localization_language_index_))));
     }
 #endif
   });
@@ -3209,7 +3262,13 @@ void GuiApplication::Tick() {
   SyncConnectionDialog();
   SyncPlatformDialogs();
   // A background or obstructed launch must not consume the first presentation.
-  if (ui_->main->get_release_welcome_pending() &&
+  // 等首次更新检查落定再弹：否则会先显示嵌入的上游文案，再被服务端内容替换。
+  // 离线时最多等 8 秒就按兜底文案弹出。
+  const bool welcome_notes_ready =
+      update_checker_->status() != UpdateChecker::Status::Checking ||
+      std::chrono::steady_clock::now() - release_welcome_pending_since_ >
+          std::chrono::seconds(8);
+  if (ui_->main->get_release_welcome_pending() && welcome_notes_ready &&
       ui_->main->window().is_visible() &&
       !ui_->main->window().is_minimized() &&
       ui_->main->get_can_show_release_welcome() &&
@@ -3253,39 +3312,56 @@ void GuiApplication::PollUpdateCheck() {
       updater_->ConfirmStartup();
       startup_confirmed = true;
     }
-    if (updater_->Poll()) {
+    // 会话进行中只下载不提交；用户点「仍然更新」后跳过等待。
+    const bool session_active = HasActiveSession();
+    const bool allow_install = !session_active || force_update_install_;
+    if (updater_->Poll(allow_install)) {
+      // 兜底：本进程退出后由当前用户会话自动重开（等安装器跑完），
+      // 不依赖更新助手或安装器创建的任务。
+      try {
+        updater::ScheduleDetachedRelaunch(updater::ExecutablePath(), 40);
+        LOG_INFO("Scheduled self-relaunch in 40s before exiting for update");
+      } catch (const std::exception& error) {
+        LOG_WARN("Could not schedule relaunch: {}", error.what());
+      }
       exit_ = true;
       return;
     }
     const auto& latest = update_checker_->latest();
     const bool can_install = latest && updater_->Available(latest->update_envelope);
     const bool failed = updater_->state() == updater::Controller::State::Failed;
+    // 失败或取消后重置待装状态，避免下次更新沿用「强制」标记。
+    if (failed) {
+      pending_update_install_ = false;
+      force_update_install_ = false;
+    }
     const int language = localization::detail::ClampLanguageIndex(localization_language_index_);
     std::string status;
     if (updater_->busy()) {
       status = localization::update_preparing[language];
       if (updater_->state() == updater::Controller::State::Downloading)
         status += " " + std::to_string(updater_->progress()) + "%";
+      else if (!allow_install)
+        status = localization::Literal("更新已下载，会话结束后自动安装", language);
     } else if (failed) {
       status = (can_install ? localization::update_install_failed[language]
                             : localization::update_install_failed_manual[language]) +
                "\n" + updater_->error();
     } else if (pending_update_install_) {
-      // 有远程会话时推迟安装：安装器一杀进程，正在跑的会话就断了。
-      status = localization::Literal("远程会话进行中，结束后会自动安装更新",
-                                     language);
+      // 已下载、等会话结束再装。
+      status = localization::Literal("更新已下载，会话结束后自动安装", language);
     }
-    if (pending_update_install_ && !HasActiveSession() && updater_ &&
-        !updater_->busy()) {
-      LOG_INFO("Deferred update starting (no active session)");
-      pending_update_install_ = false;
-      updater_->Start(pending_update_envelope_);
-    }
+
+    const std::string force_text =
+        pending_update_install_ && !allow_install
+            ? localization::Literal("仍然更新", language)
+            : std::string{};
     for (const auto& main : {ui_->main, ui_->wall}) {
       main->set_update_install_available(can_install);
       main->set_update_install_busy(updater_->busy());
       main->set_update_install_failed(failed);
       main->set_update_install_status(UiText(status));
+      main->set_update_install_force_text(UiText(force_text));
     }
   }
 #endif
@@ -3301,6 +3377,12 @@ void GuiApplication::PollUpdateCheck() {
   release_notes_ = info.release_notes;
   release_date_ = info.release_date;
   update_available_ = update_checker_->update_available();
+  // 「更新内容」弹窗按服务端 releaseNotes 显示，不再使用嵌入的上游文案。
+  auto welcome_notes = WelcomeNotesFromReleaseNotes(release_notes_);
+  if (!welcome_notes.empty() && welcome_notes != welcome_release_notes_) {
+    welcome_release_notes_ = std::move(welcome_notes);
+    ApplyWelcomeReleaseNotes();
+  }
   std::vector<ui::ReleaseNoteBlock> blocks;
   for (const auto& parsed : release_notes_text::Parse(release_notes_)) {
     ui::ReleaseNoteBlock block;
@@ -3783,6 +3865,8 @@ void GuiApplication::ApplyAccountResult(
     account_signed_in_ = result_ok;
     account_plan_code_ = plan_code;
     account_email_ = email;
+    // 企业水印用登录邮箱标识被控画面。
+    watermark_identity_ = email;
     account_initial_ = initial;
     account_expiry_date_ = expiry;
     account_error_key_ = error_key;
@@ -4134,7 +4218,8 @@ void GuiApplication::UpdateLocalization() {
         : "开机自启需要安装版 Release；便携版和 Debug 不支持无人值守服务。", language)));
   }
 #endif
-  about::SetInstalledReleaseNotes(ui_->main, localization::GetSupportedLanguages()[language].code);
+  // 「更新内容」优先用服务端清单，离线时回退到嵌入文案。
+  ApplyWelcomeReleaseNotes();
   ui_localization::ApplyMainWindowStrings(ui_->main, language);
   ui_localization::ApplyServerStrings(ui_->main, language);
   ui_localization::ApplyStreamWindowStrings(ui_->main, language);
@@ -4146,6 +4231,25 @@ void GuiApplication::UpdateLocalization() {
     browser->UpdateActionLabels(language);
   SyncAccountPanel();
   ui_->localized_language = language;
+}
+
+void GuiApplication::ApplyWelcomeReleaseNotes() {
+  if (!ui_) return;
+  if (welcome_release_notes_.empty()) {
+    // 还没拿到服务端清单（离线或刚启动）：回退到编译期嵌入的文案。
+    about::SetInstalledReleaseNotes(
+        ui_->main,
+        localization::GetSupportedLanguages()[localization::detail::
+                                                  ClampLanguageIndex(
+                                                      localization_language_index_)]
+            .code);
+    return;
+  }
+  std::vector<slint::SharedString> lines;
+  lines.reserve(welcome_release_notes_.size());
+  for (const auto& note : welcome_release_notes_) lines.emplace_back(note);
+  ui_->main->set_installed_release_notes(
+      std::make_shared<slint::VectorModel<slint::SharedString>>(lines));
 }
 
 void GuiApplication::SyncAnnouncements() {

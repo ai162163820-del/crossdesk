@@ -77,6 +77,8 @@ private:
   void TickLocalHost();
 #endif
   void PollUpdateCheck();
+  // 「更新内容」弹窗内容：优先服务端清单，离线时回退到嵌入的上游文案。
+  void ApplyWelcomeReleaseNotes();
   void ExportDiagnosticLogs();
   void PollDiagnosticExport();
   void ShareLocalCursorState();

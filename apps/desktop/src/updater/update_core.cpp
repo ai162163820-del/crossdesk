@@ -22,7 +22,11 @@
 namespace crossdesk::updater {
 namespace {
 constexpr std::uint64_t kMaxPackageSize = 2ULL * 1024 * 1024 * 1024;
-constexpr const char* kDownloadOrigin = "https://desk.6glive.com/updates";
+// httplib::Client 只接受 scheme://host[:port]，路径必须留给请求。把 "/updates"
+// 塞进 host 会让 Client 退化成"明文 HTTP + 非法主机名"，请求根本发不出去
+// （症状：点安装更新永远停在"下载中"或直接失败，服务器侧零请求）。
+constexpr const char* kDownloadOrigin = "https://desk.6glive.com";
+constexpr const char* kUpdatesPath = "/updates";
 
 std::string Hex(const unsigned char* data, std::size_t length) {
   constexpr char digits[] = "0123456789abcdef";
@@ -100,7 +104,8 @@ Artifact VerifyEnvelope(const std::string& envelope, const std::string& public_k
     throw std::runtime_error("Update platform/version does not match this installation");
   if (!artifact.size || artifact.size > kMaxPackageSize ||
       artifact.filename != ExpectedFilename(platform, artifact.version) ||
-      artifact.url != std::string(kDownloadOrigin) + "/" + artifact.filename)
+      artifact.url != std::string(kDownloadOrigin) + kUpdatesPath + "/" +
+                          artifact.filename)
     throw std::runtime_error("Invalid update package metadata");
   Unhex(artifact.sha256, 32);
   return artifact;
@@ -143,7 +148,7 @@ std::string DownloadUrl(const std::string& manifest, const std::string& platform
   try {
     const auto download = nlohmann::json::parse(manifest).at("downloads").at(platform);
     const auto filename = ExpectedFilename(platform, version);
-    const auto url = std::string(kDownloadOrigin) + "/" + filename;
+    const auto url = std::string(kDownloadOrigin) + kUpdatesPath + "/" + filename;
     if (download.at("version") == version && download.at("filename") == filename &&
         download.at("url") == url) return url;
   } catch (const std::exception&) {}
@@ -200,7 +205,8 @@ void DownloadPackage(const Artifact& artifact, const fs::path& destination,
   std::ofstream file(destination, std::ios::binary | std::ios::trunc);
   if (!file) throw std::runtime_error("Cannot create update download");
   std::uint64_t received = 0;
-  const auto response = client.Get(("/" + artifact.filename).c_str(),
+  const auto request_path = std::string(kUpdatesPath) + "/" + artifact.filename;
+  const auto response = client.Get(request_path.c_str(),
       [&](const httplib::Response& headers) {
         return headers.status == 200 && !cancel.load();
       },
@@ -212,8 +218,20 @@ void DownloadPackage(const Artifact& artifact, const fs::path& destination,
         return static_cast<bool>(file);
       });
   file.close();
-  if (!response || response->status != 200 || !file || received != artifact.size || cancel.load())
-    throw std::runtime_error(cancel.load() ? "Update cancelled" : "Update download failed");
+  if (cancel.load()) throw std::runtime_error("Update cancelled");
+  if (!response) {
+    throw std::runtime_error("Update download failed: " +
+                             std::string(httplib::to_string(response.error())));
+  }
+  if (response->status != 200) {
+    throw std::runtime_error("Update download failed: HTTP " +
+                             std::to_string(response->status));
+  }
+  if (!file || received != artifact.size) {
+    throw std::runtime_error("Update download incomplete: " +
+                             std::to_string(received) + "/" +
+                             std::to_string(artifact.size));
+  }
   VerifyPackage(destination, artifact);
 }
 
