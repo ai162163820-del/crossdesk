@@ -39,6 +39,11 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     private TextView aboutUpdateLabel;
     private boolean navigatingBack;
  private AccountClient accountClient;
+    // 实体键盘按下状态（供快捷键逻辑判断修饰键是否已被按着）
+    private final RemotePhysicalKeyboard physicalKeyboard =
+            new RemotePhysicalKeyboard((code, down) -> {
+                if (MainActivity.this.session != null) MainActivity.this.session.key(code, down);
+            });
  private TextView accountEntry;
     private FrameLayout canvas, safeArea;
     private LinearLayout root;
