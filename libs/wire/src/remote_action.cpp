@@ -96,6 +96,10 @@ void ResetHostInfo(HostInfo& info) {
   info.supports_file_browser = false;
   info.supports_file_clipboard = false;
   info.file_clipboard_version = 0;
+  info.supports_touch_injection = false;
+  info.supports_key_injection = false;
+  info.supports_system_nav = false;
+  info.supports_rotation_hint = false;
 }
 
 void CopyHostName(HostInfo& info, const std::string& host_name) {
@@ -313,6 +317,47 @@ std::string RemoteAction::ToJson(const RemoteAction& action) {
           {"revision", action.ps.revision}, {"reason", action.ps.reason},
           {"local_unlock_revision", action.ps.local_unlock_revision}};
       break;
+    case ControlType::mobile_command:
+      if (!ValidMobileCommand(action.mc.command)) return {};
+      object["mobile_command"] = {
+          {"command", static_cast<int>(action.mc.command)}};
+      break;
+    case ControlType::mobile_status:
+      if (static_cast<uint8_t>(action.ms.flag) >
+              static_cast<uint8_t>(MobileStatusFlag::error) ||
+          action.ms.rotation < -1 || action.ms.rotation > 3 ||
+          action.ms.battery < -1 || action.ms.battery > 100) return {};
+      object["mobile_status"] = {{"flag", static_cast<int>(action.ms.flag)},
+                                 {"rotation", action.ms.rotation},
+                                 {"battery", action.ms.battery},
+                                 {"charging", action.ms.charging},
+                                 {"projection_active",
+                                  action.ms.projection_active}};
+      break;
+    case ControlType::mobile_touch: {
+      const auto& touch = action.mt;
+      if (touch.point_count == 0 || touch.point_count > kMaxMobileTouches ||
+          touch.display_id < 0 || touch.display_id >= kMaxResolutionDisplays)
+        return {};
+      json points = json::array();
+      for (std::size_t index = 0; index < touch.point_count; ++index) {
+        const MobileTouchPoint& point = touch.points[index];
+        if (point.id >= kMaxMobileTouches ||
+            static_cast<uint8_t>(point.phase) >
+                static_cast<uint8_t>(MobileTouchPhase::cancel) ||
+            !std::isfinite(point.x) || !std::isfinite(point.y) ||
+            point.x < 0.0f || point.x > 1.0f || point.y < 0.0f ||
+            point.y > 1.0f) return {};
+        points.push_back({{"id", point.id},
+                          {"x", point.x},
+                          {"y", point.y},
+                          {"phase", static_cast<int>(point.phase)}});
+      }
+      object["mobile_touch"] = {{"seq", touch.seq},
+                                {"display_id", touch.display_id},
+                                {"points", points}};
+      break;
+    }
     case ControlType::host_infomation: {
       json displays = json::array();
       for (std::size_t index = 0; index < action.i.display_num; ++index) {
@@ -340,7 +385,11 @@ std::string RemoteAction::ToJson(const RemoteAction& action) {
           {"supports_deskhub_bandwidth", action.i.supports_deskhub_bandwidth},
           {"supports_file_browser", action.i.supports_file_browser},
           {"supports_file_clipboard", action.i.supports_file_clipboard},
-          {"file_clipboard_version", action.i.file_clipboard_version}};
+          {"file_clipboard_version", action.i.file_clipboard_version},
+          {"supports_touch_injection", action.i.supports_touch_injection},
+          {"supports_key_injection", action.i.supports_key_injection},
+          {"supports_system_nav", action.i.supports_system_nav},
+          {"supports_rotation_hint", action.i.supports_rotation_hint}};
       if (!action.display_resolutions.empty())
         object["host_info"]["display_resolutions"] =
             DisplayResolutionsJson(action.display_resolutions);
@@ -555,6 +604,56 @@ bool RemoteAction::FromJson(const std::string& json_string,
             (!output.ps.supported || !output.ps.overlay_active || output.ps.remote_paused)) return false;
         break;
       }
+      case ControlType::mobile_command: {
+        const int command = object.at("mobile_command").at("command").get<int>();
+        if (command < 0 || command > static_cast<int>(MobileCommandFlag::lock))
+          return false;
+        output.mc.command = static_cast<MobileCommandFlag>(command);
+        break;
+      }
+      case ControlType::mobile_status: {
+        const auto& status = object.at("mobile_status");
+        const int flag = status.at("flag").get<int>();
+        const int rotation = status.value("rotation", -1);
+        const int battery = status.value("battery", -1);
+        if (flag < 0 || flag > static_cast<int>(MobileStatusFlag::error) ||
+            rotation < -1 || rotation > 3 || battery < -1 || battery > 100)
+          return false;
+        output.ms.flag = static_cast<MobileStatusFlag>(flag);
+        output.ms.rotation = rotation;
+        output.ms.battery = battery;
+        output.ms.charging = status.value("charging", false);
+        output.ms.projection_active = status.value("projection_active", false);
+        break;
+      }
+      case ControlType::mobile_touch: {
+        const auto& touch = object.at("mobile_touch");
+        const int display_id = touch.value("display_id", 0);
+        const auto& points = touch.at("points");
+        if (display_id < 0 || display_id >= kMaxResolutionDisplays ||
+            !points.is_array() || points.empty() ||
+            points.size() > kMaxMobileTouches) return false;
+        output.mt.seq = touch.value("seq", 0u);
+        output.mt.display_id = display_id;
+        output.mt.point_count = points.size();
+        std::size_t index = 0;
+        for (const auto& point : points) {
+          const int id = point.at("id").get<int>();
+          const int phase = point.at("phase").get<int>();
+          if (id < 0 || id >= static_cast<int>(kMaxMobileTouches) || phase < 0 ||
+              phase > static_cast<int>(MobileTouchPhase::cancel)) return false;
+          const float x = point.at("x").get<float>();
+          const float y = point.at("y").get<float>();
+          if (!std::isfinite(x) || !std::isfinite(y) || x < 0.0f || x > 1.0f ||
+              y < 0.0f || y > 1.0f) return false;
+          MobileTouchPoint& target = output.mt.points[index++];
+          target.id = static_cast<uint8_t>(id);
+          target.x = x;
+          target.y = y;
+          target.phase = static_cast<MobileTouchPhase>(phase);
+        }
+        break;
+      }
       case ControlType::host_infomation: {
         ResetHostInfo(output.i);
         owns_host_info = true;
@@ -604,6 +703,14 @@ bool RemoteAction::FromJson(const std::string& json_string,
         output.i.supports_file_clipboard =
             host_info_object.value("supports_file_clipboard", false);
         output.i.file_clipboard_version = host_info_object.value("file_clipboard_version", 0);
+        output.i.supports_touch_injection =
+            host_info_object.value("supports_touch_injection", false);
+        output.i.supports_key_injection =
+            host_info_object.value("supports_key_injection", false);
+        output.i.supports_system_nav =
+            host_info_object.value("supports_system_nav", false);
+        output.i.supports_rotation_hint =
+            host_info_object.value("supports_rotation_hint", false);
         const std::string host_name =
             host_info_object.at("host_name").get<std::string>();
         CopyHostName(output.i, host_name);

@@ -36,6 +36,11 @@ enum ControlType {
   video_codec_status = 14,
   display_resolution = 15,
   display_resolution_status = 16,
+  // Mobile host (Android as the controlled side). Ids are wire values and must
+  // stay stable; older peers reject unknown ids through from_json.
+  mobile_command = 17,
+  mobile_status = 18,
+  mobile_touch = 19,
 };
 
 enum MouseFlag {
@@ -152,6 +157,12 @@ struct HostInfo {
   bool supports_file_browser;
   bool supports_file_clipboard;
   int file_clipboard_version;
+  // Mobile host capabilities. Unset (false) on desktop and web hosts, so a
+  // controller only exposes touch/navigation UI when the host advertises it.
+  bool supports_touch_injection;
+  bool supports_key_injection;
+  bool supports_system_nav;
+  bool supports_rotation_hint;
 };
 
 struct ServiceStatus {
@@ -200,6 +211,70 @@ inline bool ValidVideoSettings(const VideoSettings& settings) {
          settings.preference >= 0 && settings.preference <= 2;
 }
 
+// System actions a mobile host cannot express as a keyboard event.
+enum class MobileCommandFlag : uint8_t {
+  back = 0,
+  home,
+  recents,
+  notifications,
+  rotate,
+  volume_up,
+  volume_down,
+  power,
+  lock,
+};
+
+inline bool ValidMobileCommand(MobileCommandFlag flag) {
+  return static_cast<uint8_t>(flag) <=
+         static_cast<uint8_t>(MobileCommandFlag::lock);
+}
+
+// Why the remote screen may be unavailable. A mobile host reports this so the
+// controller can prompt instead of showing an unexplained black frame.
+enum class MobileStatusFlag : uint8_t {
+  screen = 0,
+  screen_off,
+  keyguard_locked,
+  consent_pending,
+  consent_denied,
+  error,
+};
+
+struct MobileCommand {
+  MobileCommandFlag command;
+};
+
+struct MobileStatus {
+  MobileStatusFlag flag;
+  // 0..3 (Surface.ROTATION_*); -1 when the host has not sampled it yet.
+  int rotation;
+  // -1 unknown, otherwise 0..100.
+  int battery;
+  bool charging;
+  bool projection_active;
+};
+
+inline constexpr std::size_t kMaxMobileTouches = 3;
+
+enum class MobileTouchPhase : uint8_t { down = 0, move, up, cancel };
+
+struct MobileTouchPoint {
+  uint8_t id;
+  float x;  // normalized 0..1 inside the addressed display
+  float y;
+  MobileTouchPhase phase;
+};
+
+// Raw contact stream for two- and three-finger gestures. A host that only
+// supports single-pointer input maps it back to one contact.
+struct MobileTouch {
+  uint32_t seq;
+  int display_id;
+  std::size_t point_count;
+  MobileTouchPoint points[kMaxMobileTouches];
+};
+
+
 inline constexpr std::size_t kMaxTextInputBytes = 16 * 1024;
 
 struct RemoteAction {
@@ -218,6 +293,9 @@ struct RemoteAction {
     PrivacyStatus ps;
     VideoSettings vs;
     VideoCodecStatus vcs;
+    MobileCommand mc;
+    MobileStatus ms;
+    MobileTouch mt;
   };
 
   // Optional order of pointer events across the motion and reliable streams.

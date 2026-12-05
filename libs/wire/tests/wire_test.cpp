@@ -33,7 +33,10 @@ int main() {
                    static_cast<int>(crossdesk::ControlType::keyboard_state) == 7 &&
                    static_cast<int>(crossdesk::ControlType::cursor_state) == 8 &&
                    static_cast<int>(crossdesk::ControlType::privacy_command) == 9 &&
-                   static_cast<int>(crossdesk::ControlType::privacy_status) == 10,
+                   static_cast<int>(crossdesk::ControlType::privacy_status) == 10 &&
+                   static_cast<int>(crossdesk::ControlType::mobile_command) == 17 &&
+                   static_cast<int>(crossdesk::ControlType::mobile_status) == 18 &&
+                   static_cast<int>(crossdesk::ControlType::mobile_touch) == 19,
                "ControlType wire values changed");
   ok &= Expect(static_cast<int>(crossdesk::RemoteCursorShape::default_cursor) ==
                        0 &&
@@ -125,6 +128,99 @@ int main() {
                        crossdesk::ServiceCommandFlag::send_sas,
                "service command JSON round trip failed");
 
+  // Mobile host messages: Android is the controlled side.
+  for (const auto flag : {crossdesk::MobileCommandFlag::back,
+                          crossdesk::MobileCommandFlag::home,
+                          crossdesk::MobileCommandFlag::recents,
+                          crossdesk::MobileCommandFlag::notifications,
+                          crossdesk::MobileCommandFlag::rotate,
+                          crossdesk::MobileCommandFlag::volume_up,
+                          crossdesk::MobileCommandFlag::volume_down,
+                          crossdesk::MobileCommandFlag::power,
+                          crossdesk::MobileCommandFlag::lock}) {
+    crossdesk::RemoteAction mobile{};
+    mobile.type = crossdesk::ControlType::mobile_command;
+    mobile.mc.command = flag;
+    crossdesk::RemoteAction parsed_mobile{};
+    ok &= Expect(parsed_mobile.from_json(mobile.to_json()) &&
+                     parsed_mobile.type ==
+                         crossdesk::ControlType::mobile_command &&
+                     parsed_mobile.mc.command == flag,
+                 "mobile command JSON round trip failed");
+  }
+  {
+    crossdesk::RemoteAction mobile{};
+    mobile.type = crossdesk::ControlType::mobile_command;
+    mobile.mc.command = static_cast<crossdesk::MobileCommandFlag>(9);
+    ok &= Expect(mobile.to_json().empty(),
+                 "unknown mobile command must not be serialized");
+  }
+
+  {
+    crossdesk::RemoteAction status{};
+    status.type = crossdesk::ControlType::mobile_status;
+    status.ms.flag = crossdesk::MobileStatusFlag::keyguard_locked;
+    status.ms.rotation = 3;
+    status.ms.battery = 42;
+    status.ms.charging = true;
+    status.ms.projection_active = false;
+    crossdesk::RemoteAction parsed_status{};
+    ok &= Expect(parsed_status.from_json(status.to_json()) &&
+                     parsed_status.ms.flag ==
+                         crossdesk::MobileStatusFlag::keyguard_locked &&
+                     parsed_status.ms.rotation == 3 &&
+                     parsed_status.ms.battery == 42 &&
+                     parsed_status.ms.charging &&
+                     !parsed_status.ms.projection_active,
+                 "mobile status JSON round trip failed");
+    crossdesk::RemoteAction malformed_status{};
+    ok &= Expect(!malformed_status.from_json(
+                     "{\"type\":18,\"mobile_status\":{\"flag\":1,"
+                     "\"rotation\":2,\"battery\":101}}"),
+                 "out of range mobile battery must be rejected");
+    ok &= Expect(!malformed_status.from_json(
+                     "{\"type\":18,\"mobile_status\":{\"flag\":6,"
+                     "\"rotation\":2,\"battery\":50}}"),
+                 "unknown mobile status flag must be rejected");
+    ok &= Expect(!malformed_status.from_json(
+                     "{\"type\":18,\"mobile_status\":{\"flag\":1,"
+                     "\"rotation\":9,\"battery\":50}}"),
+                 "out of range mobile rotation must be rejected");
+  }
+
+  {
+    crossdesk::RemoteAction touch{};
+    touch.type = crossdesk::ControlType::mobile_touch;
+    touch.mt.seq = 7;
+    touch.mt.display_id = 0;
+    touch.mt.point_count = 2;
+    touch.mt.points[0] = {0, 0.25f, 0.5f, crossdesk::MobileTouchPhase::move};
+    touch.mt.points[1] = {1, 0.75f, 0.5f, crossdesk::MobileTouchPhase::up};
+    crossdesk::RemoteAction parsed_touch{};
+    ok &= Expect(parsed_touch.from_json(touch.to_json()) &&
+                     parsed_touch.type ==
+                         crossdesk::ControlType::mobile_touch &&
+                     parsed_touch.mt.seq == 7 &&
+                     parsed_touch.mt.point_count == 2 &&
+                     parsed_touch.mt.points[0].id == 0 &&
+                     parsed_touch.mt.points[0].x == 0.25f &&
+                     parsed_touch.mt.points[1].phase ==
+                         crossdesk::MobileTouchPhase::up,
+                 "mobile touch JSON round trip failed");
+    touch.mt.points[0].x = 1.5f;
+    ok &= Expect(touch.to_json().empty(),
+                 "out of range mobile touch coordinate must not serialize");
+    touch.mt.points[0].x = 0.25f;
+    touch.mt.point_count = crossdesk::kMaxMobileTouches + 1;
+    ok &= Expect(touch.to_json().empty(),
+                 "too many mobile touch points must not serialize");
+  }
+  {
+    crossdesk::RemoteAction unknown{};
+    ok &= Expect(!unknown.from_json("{\"type\":99}"),
+                 "unknown control type must be rejected");
+  }
+
   char display_name[] = "Built-in Display";
   char* display_names[] = {display_name};
   int left[] = {0};
@@ -163,6 +259,34 @@ int main() {
                "host factory should advertise the app version");
   crossdesk::FreeRemoteAction(parsed_host);
   crossdesk::FreeRemoteAction(advertised);
+
+  // Mobile host capability flags drive controller-only UI and must round trip.
+  advertised = crossdesk::MakeHostInformation("Pixel", {}, false, "1.0.0",
+                                              crossdesk::HostPlatform::Android);
+  advertised.i.supports_touch_injection = true;
+  advertised.i.supports_key_injection = true;
+  advertised.i.supports_system_nav = true;
+  advertised.i.supports_rotation_hint = true;
+  ok &= Expect(parsed_host.from_json(advertised.to_json()) &&
+                   parsed_host.i.platform == crossdesk::HostPlatform::Android &&
+                   parsed_host.i.supports_touch_injection &&
+                   parsed_host.i.supports_key_injection &&
+                   parsed_host.i.supports_system_nav &&
+                   parsed_host.i.supports_rotation_hint,
+               "mobile host capabilities must survive a JSON round trip");
+  crossdesk::FreeRemoteAction(parsed_host);
+  crossdesk::FreeRemoteAction(advertised);
+
+  // Desktop and legacy hosts must never look like they accept touch input.
+  ok &= Expect(parsed_host.from_json(
+                   "{\"type\":3,\"host_info\":{\"host_name\":\"Legacy\","
+                   "\"display_num\":0,\"displays\":[]}}") &&
+                   !parsed_host.i.supports_touch_injection &&
+                   !parsed_host.i.supports_key_injection &&
+                   !parsed_host.i.supports_system_nav &&
+                   !parsed_host.i.supports_rotation_hint,
+               "legacy host info must not advertise mobile input");
+  crossdesk::FreeRemoteAction(parsed_host);
 
   // The platform is optional metadata, not a requirement for connecting.
   for (const auto& platform : std::vector<std::string>{

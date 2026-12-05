@@ -36,6 +36,7 @@
 | GUI 分层、状态与代码归属 | [GUI 架构](gui-architecture.md) |
 | ID / IP 寻址、认证与会话生命周期 | [连接架构](connection-architecture.md) |
 | 桌面墙订阅与带宽接口 | [预览和传输协议](deskhub.md#传输实现与接口) |
+| 手机被控端（Android）设计与排期 | [手机被控端方案](MOBILE_HOST.md) |
 | CLI 渲染、输入与终端适配 | [终端客户端](../apps/cli/docs/terminal-client.md) · [验证记录](../apps/cli/docs/validation.md#验证记录) |
 | 终端和自动化接入 | [Bridge](../apps/cli/docs/bridge-protocol.md) · [原生自动化接口](../apps/cli/docs/automation-protocol.md) |
 | MCP 工具与宿主集成 | [构建与集成](../apps/mcp/DEVELOPMENT.md) |
