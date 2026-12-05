@@ -14643,6 +14643,20 @@
       "pt-BR": "Save 6gliveDesk and MiniRTC logs with basic version information as a ZIP file.",
       "tr": "Save 6gliveDesk and MiniRTC logs with basic version information as a ZIP file.",
       "he": "Save 6gliveDesk and MiniRTC logs with basic version information as a ZIP file."
+    },
+    "远程画面水印（显示账号与时间）": {
+      "zh-Hans": "远程画面水印（显示账号与时间）",
+      "en": "Watermark the remote screen (account and time)",
+      "zh-Hant": "遠端畫面浮水印（顯示帳號與時間）",
+      "ja": "リモート画面にウォーターマーク（アカウントと時刻）",
+      "ko": "원격 화면 워터마크(계정과 시간 표시)",
+      "de": "Wasserzeichen im Remote-Bildschirm (Konto und Uhrzeit)",
+      "fr": "Filigrane sur l'écran distant (compte et heure)",
+      "es": "Marca de agua en la pantalla remota (cuenta y hora)",
+      "ru": "Водяной знак на удалённом экране (аккаунт и время)",
+      "pt-BR": "Watermark the remote screen (account and time)",
+      "tr": "Watermark the remote screen (account and time)",
+      "he": "Watermark the remote screen (account and time)"
     }
   },
   "desktop": {
@@ -14972,7 +14986,8 @@
     "account_valid_until": "有效期至",
     "lock_delay_after_30s": "30 秒后锁屏",
     "lock_delay_immediate": "立即锁屏",
-    "lock_delay_never": "从不锁屏"
+    "lock_delay_never": "从不锁屏",
+    "watermark": "远程画面水印（显示账号与时间）"
   },
   "slint": [
     "此端口已被占用，",

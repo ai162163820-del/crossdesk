@@ -824,6 +824,9 @@ export component MainWindow inherits Window {
     changed autostart-guide-open => { if root.autostart-guide-open { root.dialog-focus-pending = true; } }
     in-out property <bool> daemon-enabled: false;
     in-out property <bool> save-remote-previews: true;
+    // 企业水印开关：被控端在画面上叠加「账号邮箱 + 时间」。
+    in property <string> watermark-label: "";
+    in-out property <bool> watermark-enabled: false;
     in-out property <bool> desktop-realtime-rate-control: true;
     in-out property <bool> pause-video-when-minimized: true;
     // Show the preference on every platform; only adapted hosts can change it.
@@ -3488,8 +3491,9 @@ export component MainWindow inherits Window {
                             }
                         }
                         SettingsGroup {
-                            title: GalleryStrings.texts[122]; rows: 2;
+                            title: GalleryStrings.texts[122]; rows: 3;
                             SettingsToggleRow { label: UiStrings.save-remote-previews; checked <=> root.save-remote-previews; }
+                            SettingsToggleRow { label: root.watermark-label; checked <=> root.watermark-enabled; }
                             SettingsRow {
                                 label: UiStrings.file-save-path; enabled: !root.settings-session-active; divider: false;
                                 SettingsButton { x: parent.width - 116px; y: 4px; width: 104px; height: 28px; text: root.file-save-path == "" ? UiStrings.default-desktop : root.file-save-path; enabled: !root.settings-session-active; clicked => { root.browse-save-path(); } }

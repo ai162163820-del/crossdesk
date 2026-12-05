@@ -130,6 +130,8 @@ class ConfigCenter {
   // 企业水印：被控端在画面上叠加「账号邮箱 + 时间」。
   bool IsWatermarkEnabled() const;
   int SetWatermarkEnabled(bool enabled);
+  // 门户按会员下发的水印要求（不持久化）：为真时 IsWatermarkEnabled() 返回 true。
+  void SetWatermarkForced(bool forced);
   int GetMouseSensitivityPercent() const { return mouse_sensitivity_percent_.load(); }
   int GetWheelSensitivityPercent(const std::string& device) const;
   std::optional<StreamWindowSize> GetStreamWindowSize(const std::string& device) const;
@@ -182,6 +184,7 @@ class ConfigCenter {
   std::atomic<bool> save_remote_previews_{true};
   std::atomic<bool> pause_video_when_minimized_{true};
   std::atomic<bool> watermark_enabled_{false};
+  std::atomic<bool> watermark_forced_{false};
   std::atomic<int> mouse_sensitivity_percent_{100};
   int legacy_wheel_sensitivity_percent_ = 100;
   std::map<std::string, int> device_wheel_sensitivity_;

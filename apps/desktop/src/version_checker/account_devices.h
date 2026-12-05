@@ -40,6 +40,8 @@ struct DevicesResult {
   std::string error;
   std::string email;
   std::string plan;
+  // 门户按会员下发的水印开关；旧门户不返回时为 false。
+  bool watermark = false;
   // 门户会话 token：登录成功时会下发，界面负责持久化（见 account_session.h）。
   std::string session_token;
   long long expires_at = 0;

@@ -952,6 +952,7 @@ inline constexpr NamedTranslation kNamedTranslations[] = {
   {"lock_delay_after_30s", "30 秒后锁屏"},
   {"lock_delay_immediate", "立即锁屏"},
   {"lock_delay_never", "从不锁屏"},
+  {"watermark", "远程画面水印（显示账号与时间）"},
 };
 inline constexpr const char* kSlintLiterals[] = {
   "此端口已被占用，",
@@ -1522,7 +1523,8 @@ inline constexpr const char* kSlintLiterals[] = {
   X(account_valid_until) \
   X(lock_delay_after_30s) \
   X(lock_delay_immediate) \
-  X(lock_delay_never)
+  X(lock_delay_never) \
+  X(watermark)
 
 }  // namespace localization
 }  // namespace crossdesk

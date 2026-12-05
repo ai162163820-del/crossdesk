@@ -54,6 +54,7 @@ void ReadDeviceList(const nlohmann::json& parsed, DevicesResult* result) {
   result->email = parsed.value("email", "");
   result->plan = parsed.value("plan", "free");
   result->expires_at = parsed.value("expires_at", 0LL);
+  result->watermark = parsed.value("watermark", false);
   result->devices.clear();
   if (parsed.contains("devices") && parsed["devices"].is_array()) {
     for (const auto& item : parsed["devices"]) {

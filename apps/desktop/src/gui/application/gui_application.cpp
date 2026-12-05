@@ -1860,6 +1860,9 @@ void GuiApplication::ResetSettingsUi(bool gallery_window) {
 #endif
   main->set_daemon_enabled(enable_daemon_);
   main->set_save_remote_previews(config_center_->IsSaveRemotePreviews());
+  main->set_watermark_label(UiText(localization::watermark[
+      localization::detail::ClampLanguageIndex(localization_language_index_)]));
+  main->set_watermark_enabled(config_center_->IsWatermarkEnabled());
   main->set_desktop_realtime_rate_control(config_center_->IsDesktopRealtimeRateControlEnabled());
   main->set_pause_video_when_minimized(config_center_->IsPauseVideoWhenMinimized());
   main->set_privacy_on_connect_enabled(
@@ -3826,6 +3829,10 @@ void GuiApplication::ApplyAccountResult(
       }
     }
   }
+  // 门户下发的水印要求：返回 true 时强制开启（本地开关保留）。
+  config_center_->SetWatermarkForced(result.ok && result.watermark);
+  for (const auto& window : {ui_->main, ui_->wall})
+    window->set_watermark_enabled(config_center_->IsWatermarkEnabled());
   std::string email_label = result.email.empty() ? fallback_email : result.email;
   const std::string initial = AccountInitial(email_label);
   const std::string expiry = AccountExpiryDate(result.expires_at);
@@ -4218,6 +4225,9 @@ void GuiApplication::UpdateLocalization() {
         : "开机自启需要安装版 Release；便携版和 Debug 不支持无人值守服务。", language)));
   }
 #endif
+  // 水印开关的标签跟随界面语言。
+  for (const auto& window : {ui_->main, ui_->wall})
+    window->set_watermark_label(UiText(localization::watermark[language]));
   // 「更新内容」优先用服务端清单，离线时回退到嵌入文案。
   ApplyWelcomeReleaseNotes();
   ui_localization::ApplyMainWindowStrings(ui_->main, language);
@@ -6077,6 +6087,10 @@ bool GuiApplication::PersistSettingsFromUi(bool gallery_window) {
   }
   if (config_center_->SetSaveRemotePreviews(main->get_save_remote_previews()) != 0) {
     LOG_ERROR("Failed to save remote preview preference");
+  }
+  if (config_center_->SetWatermarkEnabled(main->get_watermark_enabled()) != 0) {
+    LOG_ERROR("Failed to save watermark preference");
+    main->set_watermark_enabled(config_center_->IsWatermarkEnabled());
   }
   reload_recent_connections_ = true;
 #if defined(_WIN32) || defined(__APPLE__) || (defined(__linux__) && !defined(__OHOS__))

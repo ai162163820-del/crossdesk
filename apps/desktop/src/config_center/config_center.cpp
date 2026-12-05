@@ -794,8 +794,12 @@ int ConfigCenter::SetWatermarkEnabled(bool enabled) {
   return 0;
 }
 
+void ConfigCenter::SetWatermarkForced(bool forced) {
+  watermark_forced_.store(forced);
+}
+
 bool ConfigCenter::IsWatermarkEnabled() const {
-  return watermark_enabled_.load();
+  return watermark_enabled_.load() || watermark_forced_.load();
 }
 bool ConfigCenter::IsPauseVideoWhenMinimized() const {
   return pause_video_when_minimized_.load();
