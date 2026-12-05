@@ -1879,7 +1879,7 @@ export component MainWindow inherits Window {
                         }
                     }
                     invite-button := WorkbenchButton {
-                        visible: !root.lan-mode;
+                        visible: false;
                         x: parent.width - 82px; y: 2px; width: 36px; quiet: true;
                         icon: root.copy-feedback == CopyFeedback.success ? FontAwesomeIcons.check : FontAwesomeIcons.user;
                         icon-color: root.copy-feedback == CopyFeedback.success ? WorkbenchStyle.success : WorkbenchStyle.muted;
