@@ -1710,7 +1710,7 @@ export component MainWindow inherits Window {
                     // 一键复制本机 ID 与密码（发给对方即可连接）
                     invite-link := Text {
                         x: parent.width - self.width - 16px;
-                        y: 38px;
+                        y: root.lan-mode ? 38px : 68px;
                         height: 18px;
                         text: "复制 ID 密码";
                         color: invite-hover.has-hover ? WorkbenchStyle.accent : WorkbenchStyle.muted;
