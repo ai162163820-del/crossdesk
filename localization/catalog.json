@@ -12796,7 +12796,34 @@
       "tr": "GitHub’da geri bildirim ver",
       "he": "משוב ב-GitHub"
     },
-    "反馈与建议": {
+    "无法打开浏览器，请访问 desk.6glive.com/account/sessions。": {
+      "zh-Hans": "无法打开浏览器，请访问 desk.6glive.com/account/sessions。",
+      "en": "Could not open the browser. Please visit desk.6glive.com/account/sessions.",
+      "ru": "Не удалось открыть браузер. Перейдите на desk.6glive.com/account/sessions.",
+      "zh-Hant": "無法開啟瀏覽器，請前往 desk.6glive.com/account/sessions。",
+      "ja": "ブラウザを開けませんでした。desk.6glive.com/account/sessions にアクセスしてください。",
+      "ko": "브라우저를 열 수 없습니다. desk.6glive.com/account/sessions 를 방문하세요.",
+      "de": "Browser konnte nicht geöffnet werden. Bitte besuchen Sie desk.6glive.com/account/sessions.",
+      "fr": "Impossible d'ouvrir le navigateur. Rendez-vous sur desk.6glive.com/account/sessions.",
+      "es": "No se pudo abrir el navegador. Visite desk.6glive.com/account/sessions.",
+      "pt-BR": "Não foi possível abrir o navegador. Acesse desk.6glive.com/account/sessions.",
+      "tr": "Tarayıcı açılamadı. Lütfen desk.6glive.com/account/sessions adresini ziyaret edin.",
+      "he": "לא ניתן לפתוח את הדפדפן. יש לבקר בכתובת desk.6glive.com/account/sessions."
+    },
+    "会话记录": {
+      "zh-Hans": "会话记录",
+      "en": "Session records",
+      "ru": "История сеансов",
+      "zh-Hant": "工作階段記錄",
+      "ja": "セッション履歴",
+      "ko": "세션 기록",
+      "de": "Sitzungsverlauf",
+      "fr": "Historique des sessions",
+      "es": "Historial de sesiones",
+      "pt-BR": "Histórico de sessões",
+      "tr": "Oturum kayıtları",
+      "he": "היסטוריית הפעלות"
+    },    "反馈与建议": {
       "zh-Hans": "反馈与建议",
       "en": "Feedback & suggestions",
       "ru": "Отзывы и предложения",
@@ -15838,7 +15865,9 @@
       "账号与会员",
       "退出登录",
       "邮箱",
-      "邮箱或密码不正确"
+      "邮箱或密码不正确",
+      "会话记录",
+      "无法打开浏览器，请访问 desk.6glive.com/account/sessions。"
     ],
     "android": [
       " · 已完成",
@@ -16250,7 +16279,8 @@
       "远端 IP 或域名",
       "输入 IP 或域名，可指定端口",
       "请输入有效的 IP 或域名",
-      "请检查同一局域网、本地名称解析和本地网络权限"
+      "请检查同一局域网、本地名称解析和本地网络权限",
+      "会话记录"
     ],
     "ios": [
       "%1$@ 传输失败",
@@ -16640,7 +16670,8 @@
       "远端 IP 或域名",
       "输入 IP 或域名，可指定端口",
       "请输入有效的 IP 或域名",
-      "请检查同一局域网、本地名称解析和本地网络权限"
+      "请检查同一局域网、本地名称解析和本地网络权限",
+      "会话记录"
     ],
     "harmony": [
       "OpenFEC 告知",
@@ -16985,7 +17016,8 @@
       "远端 IP 或域名",
       "输入 IP 或域名，可指定端口",
       "请输入有效的 IP 或域名",
-      "请检查同一局域网、本地名称解析和本地网络权限"
+      "请检查同一局域网、本地名称解析和本地网络权限",
+      "会话记录"
     ]
   }
 }

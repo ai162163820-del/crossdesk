@@ -2476,6 +2476,15 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
     if (link.starts_with("https://")) OpenUrl(link);
   });
   main->on_open_website([this] { OpenUrl("https://desk.6glive.com"); });
+  // 「会话记录」：客户自助查看自己设备的远程连接明细（门户按登录账号过滤）。
+  main->on_open_session_records([this, main] {
+    if (!OpenUrl("https://desk.6glive.com/account/sessions")) {
+      main->set_feedback_succeeded(false);
+      main->set_feedback_status(UiText(localization::Literal(
+          "无法打开浏览器，请访问 desk.6glive.com/account/sessions。",
+          localization_language_index_)));
+    }
+  });
   // 「反馈与建议」接入自家门户，并带上设备 ID 与版本号，方便后台定位。
   main->on_open_feedback_github([this, main] {
     std::string url = "https://desk.6glive.com/feedback?source=client";

@@ -85,6 +85,7 @@ inline int ApplyMainWindowStrings(
   feedback.set_exporting(Text(localization::Literal("正在导出…", language)));
   feedback.set_attachment_hint(Text(localization::Literal("可在反馈页附上导出的 ZIP 日志包，便于我们排查问题。", language)));
   feedback.set_close(Text(localization::message_close[language]));
+  feedback.set_sessions(Text(localization::Literal("会话记录", language)));
   auto& strings = window->global<ui::UiStrings>();
   strings.set_system_permissions(Text(localization::system_permissions[language]));
   strings.set_permission_migration_running(Text(localization::permission_migration_running[language]));
