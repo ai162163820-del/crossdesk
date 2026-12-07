@@ -799,7 +799,8 @@ void ConfigCenter::SetWatermarkForced(bool forced) {
 }
 
 bool ConfigCenter::IsWatermarkEnabled() const {
-  return watermark_enabled_.load() || watermark_forced_.load();
+  // 水印默认关闭，完全由本机设置决定；门户的套餐标记只做展示，不再强制开启。
+  return watermark_enabled_.load();
 }
 bool ConfigCenter::IsPauseVideoWhenMinimized() const {
   return pause_video_when_minimized_.load();

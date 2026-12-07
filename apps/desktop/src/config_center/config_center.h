@@ -130,7 +130,7 @@ class ConfigCenter {
   // 企业水印：被控端在画面上叠加「账号邮箱 + 时间」。
   bool IsWatermarkEnabled() const;
   int SetWatermarkEnabled(bool enabled);
-  // 门户按会员下发的水印要求（不持久化）：为真时 IsWatermarkEnabled() 返回 true。
+  // 门户按会员下发的水印标记：只记录，不改变本机开关（水印默认关闭，用户自行开启）。
   void SetWatermarkForced(bool forced);
   int GetMouseSensitivityPercent() const { return mouse_sensitivity_percent_.load(); }
   int GetWheelSensitivityPercent(const std::string& device) const;
