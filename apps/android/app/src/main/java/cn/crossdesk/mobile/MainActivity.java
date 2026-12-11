@@ -121,9 +121,6 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     private Runnable videoSettingsTimeout;
     private RemoteDisplayResolutions displayResolutions=new RemoteDisplayResolutions();
     private Runnable displayResolutionTimeout;
-    private final RemotePhysicalKeyboard physicalKeyboard = new RemotePhysicalKeyboard((code, down) -> {
-        if (session != null) session.key(code, down);
-    });
     private final InputManager.InputDeviceListener inputDevices = new InputManager.InputDeviceListener() {
         @Override public void onInputDeviceAdded(int id) {}
         @Override public void onInputDeviceChanged(int id) {}
@@ -801,6 +798,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             card.addView(inner);
             footer(content,L10n.tr("登录后可查看会员等级、兑换卡密与站内消息；不登录也能用设备 ID 连接远程桌面。"));
         }
+    }
 
     private SharedPreferences defaultsForDevice(String id) {
         SharedPreferences profile = history.deviceProfile(serverKey(), id);
