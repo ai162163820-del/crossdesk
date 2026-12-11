@@ -2,9 +2,14 @@ package cn.crossdesk.mobile;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.content.res.Configuration;
+import android.graphics.Point;
 import android.media.projection.MediaProjectionManager;
 import android.os.Bundle;
+import android.provider.Settings;
 import android.util.Log;
+import android.view.Display;
+import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -33,8 +38,10 @@ public final class P0HostActivity extends Activity implements NativeHostSession.
     });
 
     private volatile NativeHostSession session;
+    private final HostInputController input = new HostInputController();
     private TextView status;
     private Button capture;
+    private Button inputButton;
     private volatile int rotation;
     private int actionCount;
 
@@ -58,9 +65,31 @@ public final class P0HostActivity extends Activity implements NativeHostSession.
             if (HostCaptureService.capturing()) HostCaptureService.stop(this);
             else requestCapture();
         });
+        inputButton = new Button(this);
+        inputButton.setText(L10n.tr("开启无障碍输入"));
+        inputButton.setOnClickListener(view -> openAccessibilitySettings());
         layout.addView(status);
         layout.addView(capture);
+        layout.addView(inputButton);
         setContentView(layout);
+
+        input.setListener(new HostInputController.Listener() {
+            @Override
+            public void onInputUnavailable() {
+                show("无障碍未开启，当前只能观看");
+                sendStatus(NativeHostSession.STATUS_ERROR);
+            }
+
+            @Override
+            public void onCommandRejected(int command) {
+                show("该按键暂不支持: " + command);
+            }
+        });
+        HostInputService.setListener(available -> runOnUiThread(() -> {
+            inputButton.setText(L10n.tr(available ? "无障碍输入已开启" : "开启无障碍输入"));
+            inputButton.setEnabled(!available);
+        }));
+        updateViewport();
 
         String id = getIntent().getStringExtra("id");
         if (id == null || id.isEmpty()) {
@@ -129,6 +158,7 @@ public final class P0HostActivity extends Activity implements NativeHostSession.
         @Override
         public void onState(boolean capturing, int newRotation, String error) {
             rotation = newRotation;
+            updateViewport();
             runOnUiThread(() -> {
                 if (error != null) show("共享失败: " + error);
                 else show(capturing ? "正在共享屏幕" : "已停止共享");
@@ -148,6 +178,39 @@ public final class P0HostActivity extends Activity implements NativeHostSession.
         send.execute(() -> current.sendStatus(flag, rotationValue, -1, false, capturing));
     }
 
+    private void sendStatus(int flag) {
+        final NativeHostSession current = session;
+        if (current == null) return;
+        final boolean capturing = HostCaptureService.capturing();
+        send.execute(() -> current.sendStatus(flag, rotation, -1, false, capturing));
+    }
+
+    private void updateViewport() {
+        WindowManager windows = getSystemService(WindowManager.class);
+        if (windows == null) return;
+        Display display = windows.getDefaultDisplay();
+        if (display == null) return;
+        Point size = new Point();
+        display.getRealSize(size);
+        input.setViewport(size.x, size.y);
+        // Finger slop in pixels: 8dp, matching Android's own touch slop scale.
+        input.setTouchSlopPx(8.0f * getResources().getDisplayMetrics().density);
+    }
+
+    private void openAccessibilitySettings() {
+        try {
+            startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
+        } catch (RuntimeException error) {
+            show("无法打开无障碍设置");
+        }
+    }
+
+    @Override
+    public void onConfigurationChanged(Configuration configuration) {
+        super.onConfigurationChanged(configuration);
+        updateViewport();
+    }
+
     @Override
     public void signaling(int code) {
         show("signaling=" + code);
@@ -157,6 +220,8 @@ public final class P0HostActivity extends Activity implements NativeHostSession.
     public void connected(String remotePeerId) {
         final NativeHostSession current = session;
         if (current == null) return;
+        input.reset();
+        updateViewport();
         send.execute(() -> {
             current.sendHostInfo(true, true, true, true);
             current.sendStatus(HostCaptureService.capturing()
@@ -172,6 +237,7 @@ public final class P0HostActivity extends Activity implements NativeHostSession.
 
     @Override
     public void disconnected() {
+        input.reset();
         runOnUiThread(() -> {
             capture.setEnabled(false);
             show("disconnected");
@@ -180,8 +246,9 @@ public final class P0HostActivity extends Activity implements NativeHostSession.
 
     @Override
     public void action(JSONObject message) {
-        // Input actions arrive at pointer rate; only surface a sample so the
-        // debug status view does not repaint on every mouse move.
+        // Touch and navigation actions are injected here; the log below is only
+        // a throttled sample so pointer-rate input does not repaint the status.
+        input.handle(message);
         if ((++actionCount % 20) != 0) return;
         Log.i(TAG, "action: " + message);
         show("action: " + message);
@@ -196,6 +263,8 @@ public final class P0HostActivity extends Activity implements NativeHostSession.
     protected void onDestroy() {
         HostCaptureService.setSink(null);
         HostCaptureService.stop(this);
+        HostInputService.setListener(null);
+        input.reset();
         final NativeHostSession current = session;
         session = null;
         send.execute(() -> {
