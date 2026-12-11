@@ -307,6 +307,17 @@ void PeerEventHandler::OnReceiveDataBuffer(
     return;
   }
 
+  if (remote_action.type == ControlType::mobile_status) {
+    // Android host state: drives the "not shared yet" / "locked" hint and the
+    // touch panel visibility. Only the reliable control stream may update it.
+    if (auto props = runtime->FindRemoteSession(remote_id);
+        props && source_id == props->control_data_label_) {
+      std::lock_guard lock(props->mobile_status_mutex_);
+      props->mobile_status_ = remote_action.ms;
+      props->mobile_status_received_ = true;
+    }
+    return;
+  }
   if (remote_action.type == ControlType::display_resolution_status) {
     if (auto props = runtime->FindRemoteSession(remote_id);
         props && source_id == props->control_data_label_ && !props->closing_ &&
@@ -523,6 +534,10 @@ void PeerEventHandler::OnReceiveDataBuffer(
         props->microphone_supported_ = remote_action.i.supports_microphone;
         props->remote_platform_ = remote_action.i.platform;
         props->recent_platform_ = remote_action.i.platform;
+        props->remote_supports_touch_injection_ =
+            remote_action.i.supports_touch_injection;
+        props->remote_supports_system_nav_ =
+            remote_action.i.supports_system_nav;
         props->remote_app_version_ = IsValidAppVersion(remote_action.i.app_version)
                                         ? remote_action.i.app_version : "";
       }

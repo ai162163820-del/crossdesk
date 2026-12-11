@@ -216,6 +216,13 @@ struct RemoteSession {
   bool remote_host_info_received_ = false;
   std::string remote_app_version_;
   HostPlatform remote_platform_ = HostPlatform::Unknown;
+  // Android as the controlled side: capabilities and live state. The flags are
+  // guarded by remote_version_mutex_, the status by mobile_status_mutex_.
+  bool remote_supports_touch_injection_ = false;
+  bool remote_supports_system_nav_ = false;
+  std::mutex mobile_status_mutex_;
+  MobileStatus mobile_status_{MobileStatusFlag::screen, -1, -1, false, false};
+  bool mobile_status_received_ = false;
   // Retain history metadata after disconnect resets the live capabilities.
   HostPlatform recent_platform_ = HostPlatform::Unknown;
   bool remote_update_dismissed_ = false;

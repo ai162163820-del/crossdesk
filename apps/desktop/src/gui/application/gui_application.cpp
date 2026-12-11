@@ -2890,6 +2890,24 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
     MiniRtcSendReliableDataFrame(props->peer_, message.c_str(), message.size(),
                           props->control_data_label_.c_str());
   });
+  stream->on_mobile_command([&view](int command) {
+    const auto& props = view.session;
+    if (!props->peer_ ||
+        props->connection_status_.load() !=
+            MiniRtcConnectionStatus::MiniRtcConnectionConnected) {
+      return;
+    }
+    if (command < 0 || command > static_cast<int>(MobileCommandFlag::lock)) {
+      return;
+    }
+    RemoteAction action{};
+    action.type = ControlType::mobile_command;
+    action.mc.command = static_cast<MobileCommandFlag>(command);
+    const std::string message = action.to_json();
+    if (message.empty()) return;
+    MiniRtcSendReliableDataFrame(props->peer_, message.c_str(), message.size(),
+                                 props->control_data_label_.c_str());
+  });
   const auto send_privacy = [&view](bool relock) {
     const auto& props = view.session;
     if (!props->peer_ || (!relock && !props->control_mouse_) ||
@@ -5224,6 +5242,26 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
   }
   stream->set_remote_update_visible(remote_update_available);
   stream->set_secure_attention_supported(remote_platform == HostPlatform::Windows);
+  // Mobile hosts get the touch navigation panel; desktop hosts keep the
+  // modifier-key shortcuts. Capability flags come from host_info.
+  bool mobile_host = false;
+  bool mobile_capturing = false;
+  bool mobile_locked = false;
+  if (status == MiniRtcConnectionStatus::MiniRtcConnectionConnected &&
+      remote_platform == HostPlatform::Android) {
+    std::lock_guard lock(props->remote_version_mutex_);
+    mobile_host = props->remote_supports_touch_injection_ ||
+                  props->remote_supports_system_nav_;
+  }
+  if (mobile_host) {
+    std::lock_guard lock(props->mobile_status_mutex_);
+    mobile_capturing = props->mobile_status_.projection_active;
+    mobile_locked =
+        props->mobile_status_.flag == MobileStatusFlag::keyguard_locked;
+  }
+  stream->set_mobile_host(mobile_host);
+  stream->set_mobile_capturing(mobile_capturing);
+  stream->set_mobile_locked(mobile_locked);
   stream->set_swap_macos_ctrl_cmd_visible(
       MacosModifierSwap::AppliesTo(remote_platform));
   stream->set_service_warning(UiText(
