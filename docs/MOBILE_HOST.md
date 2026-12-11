@@ -298,11 +298,22 @@ CSD 处理规则（最容易出错的地方）：
 
 剩余任务：
 
-1. `HostInputService`（无障碍）与手势合成；目前收到 `RemoteAction` 只转发到 Java，没有执行注入。
-2. 桌面控制端的触屏模式与悬浮导航面板（两项决策见[执行规划书](MOBILE_HOST_PLAN.md#12-决策记录)）。
+1. 桌面控制端的触屏模式与悬浮导航面板（两项决策见[执行规划书](MOBILE_HOST_PLAN.md#12-决策记录)）。
+2. 文本输入与键盘（`text_input`、组合键、可选输入法）。
 3. 可信设备挑战响应（host 侧校验）；当前 host 只依赖 ID 模式的服务端密码验证。
-4. 桌面端解码器对“会话中 SPS 变化”的真机验证（旋转场景）。
+4. 桌面端解码器对“会话中 SPS 变化”的真机验证（旋转场景），以及输入注入的真机验收。
 5. 正式界面入口，替代 `P0HostActivity`；新增文案需补进本地化流程（`L10n.tr` 缺键会回退中文）。
+
+M1 输入注入已完成（2026-12-11，待真机）：
+
+| 文件 | 内容 |
+| --- | --- |
+| [`HostGestureMapper.java`](../apps/android/app/src/main/java/cn/crossdesk/mobile/HostGestureMapper.java) | 归一化坐标 → 像素；点按/长按/滑动分类；滚轮转 swipe。纯 Java，可在 JVM 上测试 |
+| [`HostInputService.java`](../apps/android/app/src/main/java/cn/crossdesk/mobile/HostInputService.java) | `AccessibilityService`：`dispatchGesture` 注入、`performGlobalAction`（返回/主页/最近/通知）、连通状态上报 |
+| [`HostInputController.java`](../apps/android/app/src/main/java/cn/crossdesk/mobile/HostInputController.java) | `mouse` / `mobile_command` 消息路由、视口与触摸阈值、无障碍不可用时的降级通知 |
+| `res/xml/host_accessibility_service.xml` | 只申请 `canPerformGestures`，不读取窗口内容或文本 |
+
+手势语义：`down→up` 且未超过触摸阈值、时长 ≤ 300 ms 判点按；按住 ≥ 550 ms 判长按（右键也映射为长按）；移动超过阈值则在松手时把采样路径一次性重放为 swipe——**拖拽松手才生效**是无障碍注入的固有限制，UI 上必须提示。
 
 验证方式：`libs/wire` 的测试可在桌面编译运行（不依赖 Android 工具链）；Android Java 已用 `:app:compileDebugJavaWithJavac` 与 `:app:processDebugMainManifest` 验证通过（需跳过 `buildMiniRtc`，该任务依赖外网拉取 xmake 仓库）。原生改动需在有网络的机器上跑 `xmake f -p android` + Gradle 全量构建。
 

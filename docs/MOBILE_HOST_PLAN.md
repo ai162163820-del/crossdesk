@@ -39,7 +39,7 @@
 | MiniRTC 已编码帧旁路 | ✅ 完成 | `minirtc` 提交 `6799fde` |
 | Android host 桥（登录、数据流、帧提交） | ✅ 完成 | `apps/android/native/host_bridge.cpp` |
 | 采集与编码（MediaProjection + MediaCodec + CSD 拼接） | 🟡 代码完成，编译与清单合并通过，未真机验证 | `HostCaptureService.java`、`ScreenEncoder.java` |
-| 输入注入（触控、系统键） | ❌ 未开始 | 收到 `RemoteAction` 仅转发日志 |
+| 输入注入（触控、系统键） | 🟡 代码完成，编译与手势单测通过，未真机验证 | `HostInputService`、`HostGestureMapper`、`HostInputController` |
 | 文本与键盘 | ❌ 未开始 | — |
 | 桌面端触屏模式 / 导航键 | ❌ 未开始 | — |
 | host 侧可信设备校验 | ❌ 未开始 | 目前仅服务端密码 |
@@ -68,7 +68,7 @@ gantt
 | 里程碑 | 主题 | 工作量 | 出口准则（Gate） |
 | --- | --- | --- | --- |
 | M0 | 提交 P1 并真机验收采集 | 2 人日 | 真机看到画面；旋转后画面正常；记录延迟基线 |
-| M1 | 触控注入与系统键 | 5 人日 | 点按/长按/滑动/拖拽可用；back/home/recents 可用 |
+| M1 | 触控注入与系统键（代码已完成，待真机验收） | 5 人日 | 点按/长按/滑动/拖拽可用；back/home/recents 可用 |
 | M2 | 桌面触屏模式与导航面板 | 4 人日 | 连接手机自动切触屏 UI；悬浮导航面板可用 |
 | M3 | 文本、键盘、组合键 | 5 人日 | 中文可输入；方向键/Enter 可用；组合键降级方案明确 |
 | M4 | 信任与安全 | 3 人日 | 可信设备校验生效；会话横幅与一键停止完整 |
