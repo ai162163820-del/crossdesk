@@ -4,6 +4,8 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <!-- Android 被控端：屏幕共享必须由 mediaProjection 类型前台服务承载 -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- 后台保活：申请电池优化豁免，避免 Doze 冻结远程会话的网络 -->
@@ -20,6 +22,8 @@
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Maintain a user-started remote desktop RTC/control session when picture-in-picture is unavailable. Background rendering and audio are suspended; the user can return or disconnect from the notification." />
         </service>
+        <service android:name=".HostCaptureService" android:exported="false"
+            android:foregroundServiceType="mediaProjection" />
         <activity android:name=".MainActivity" android:exported="true"
             android:launchMode="singleTop"
             android:supportsPictureInPicture="true"

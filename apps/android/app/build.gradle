@@ -25,6 +25,9 @@ android {
     minifyEnabled = false
     if (signingConfigs.findByName('release') != null) { signingConfig = signingConfigs.release }
   }
+    // P0HostActivity is gated on BuildConfig.DEBUG; AGP no longer generates
+    // BuildConfig unless the feature is enabled explicitly.
+    buildFeatures { buildConfig = true }
     packaging.jniLibs.useLegacyPackaging = false
 }
 
