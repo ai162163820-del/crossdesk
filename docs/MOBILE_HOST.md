@@ -1,6 +1,6 @@
 # 手机被控端（Android）设计方案
 
-[项目首页](../README_ZH.md) · [连接架构](connection-architecture.md) · [Android 控制端](../apps/android/README.md) · [协议定义](../libs/wire/include/remote_action.h)
+[项目首页](../README_ZH.md) · [连接架构](connection-architecture.md) · [执行规划书](MOBILE_HOST_PLAN.md) · [Android 控制端](../apps/android/README.md) · [协议定义](../libs/wire/include/remote_action.h)
 
 本文给出“桌面 CrossDesk 控制 Android 手机/平板”的落地方案：复用现有 ID 信令、MiniRTC 传输和 `libs/wire` 消息，新增 Android 侧的**被控角色**（host）。目标读者是实现者，包含协议增量、模块划分、与现有 wire/MiniRTC 的对接点、风险与排期。
 
@@ -281,13 +281,35 @@ P0 只打通“协议 + 骨架 + 传输入口”，不含采集与注入。已�
 {"type":19,"mobile_touch":{"seq":42,"display_id":0,"points":[{"id":0,"x":0.31,"y":0.62,"phase":2}]}}
 ```
 
-P0 尚未包含（P1/P2 任务）：
+P1 已完成采集与编码（2026-12-11）：
 
-1. `HostCaptureService` + `MediaProjection` + `MediaCodec`，把 `nativeSendFrame` 接上真实码流。
-2. `HostInputService`（无障碍）与手势合成；目前收到 `RemoteAction` 只转发到 Java，没有执行注入。
-3. 桌面控制端的触屏模式与 `mobile_command` 按钮。
-4. 可信设备挑战响应（host 侧校验）；当前 host 只依赖 ID 模式的服务端密码验证。
-5. minirtc 的改动在其独立仓库中，需要先提交并推送 `kunkundi/minirtc`，再在主仓库更新子模块指针。
+| 文件 | 内容 |
+| --- | --- |
+| [`ScreenEncoder.java`](../apps/android/app/src/main/java/cn/crossdesk/mobile/ScreenEncoder.java) | `MediaCodec` Surface 编码：异步输出、CSD 提取、IDR 前拼接 SPS/PPS、`requestKeyFrame` |
+| [`HostCaptureService.java`](../apps/android/app/src/main/java/cn/crossdesk/mobile/HostCaptureService.java) | `mediaProjection` 前台服务、`VirtualDisplay`、旋转/尺寸变化重建、系统停止回调、通知里的“停止共享” |
+| [`P0HostActivity.java`](../apps/android/app/src/main/java/cn/crossdesk/mobile/P0HostActivity.java) | 验收入口：连接成功后申请共享授权，帧通过单线程 executor 交给 `NativeHostSession.sendFrame` |
 
-验证方式：`libs/wire` 的测试可在桌面编译运行（不依赖 Android 工具链）；Android 原生与 Java 需要 `xmake f -p android` 与 Gradle 构建验证。
+CSD 处理规则（最容易出错的地方）：
+
+1. `csd-0`/`csd-1`（或 `BUFFER_FLAG_CODEC_CONFIG` 输出）按原样拼接成 Annex-B 前缀并缓存。
+2. 每个 IDR 检查前 8 字节是否已含 SPS（NAL type 7）；没有才补前缀，避免重复插入导致解码器报错。
+3. 尺寸以编码器实际输出为准（部分设备按宏块对齐到 1088），不用配置尺寸。
+4. 旋转或分辨率变化时重建编码器与 `VirtualDisplay`，新参数集随下一个 IDR 发出，桌面解码器按新 SPS 重建。
+
+剩余任务：
+
+1. `HostInputService`（无障碍）与手势合成；目前收到 `RemoteAction` 只转发到 Java，没有执行注入。
+2. 桌面控制端的触屏模式与悬浮导航面板（两项决策见[执行规划书](MOBILE_HOST_PLAN.md#12-决策记录)）。
+3. 可信设备挑战响应（host 侧校验）；当前 host 只依赖 ID 模式的服务端密码验证。
+4. 桌面端解码器对“会话中 SPS 变化”的真机验证（旋转场景）。
+5. 正式界面入口，替代 `P0HostActivity`；新增文案需补进本地化流程（`L10n.tr` 缺键会回退中文）。
+
+验证方式：`libs/wire` 的测试可在桌面编译运行（不依赖 Android 工具链）；Android Java 已用 `:app:compileDebugJavaWithJavac` 与 `:app:processDebugMainManifest` 验证通过（需跳过 `buildMiniRtc`，该任务依赖外网拉取 xmake 仓库）。原生改动需在有网络的机器上跑 `xmake f -p android` + Gradle 全量构建。
+
+真机验收：
+
+```bash
+adb shell am start -n com.sixglive.desk/cn.crossdesk.mobile.P0HostActivity --es id <本机ID>
+# 桌面端按 ID 连接 → 手机上点“开始共享屏幕” → 系统弹窗允许
+```
 
