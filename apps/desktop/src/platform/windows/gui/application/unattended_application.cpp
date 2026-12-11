@@ -12,8 +12,8 @@
 
 namespace crossdesk {
 
-int GuiApplication::RunUnattended(void* stop_event) {
-  // 诊断：不依赖日志系统，在宿主入口最前面留下痕迹（运营排查用，保留）。
+int GuiApplication::RunUnattended(void* stop_event, void* heartbeat) {
+  // 诊断：不依赖日志系统，在宿主入口最前面留下痕迹（门店排查用，保留）。
   {
     std::error_code ec;
     std::filesystem::create_directories("C:\\ProgramData\\6glive desk", ec);
@@ -89,7 +89,11 @@ int GuiApplication::RunUnattended(void* stop_event) {
   if (!SDL_Init(SDL_INIT_EVENTS)) return 1;
   devices_.Initialize();
   local_host_ = std::make_shared<LocalHostChannel>(true);
-  ULONGLONG last_status = 0;
+  ULONGLONG next_heartbeat = 0;
+  ULONGLONG next_status_check = 0;
+  ULONGLONG next_status_heartbeat = 0;
+  bool published_online = false;
+  std::string published_identity;
   ULONGLONG next_peer_attempt = 0;
   host_trace("loop-enter");
   while (WaitForSingleObject(stop_event, 16) == WAIT_TIMEOUT) {
@@ -98,7 +102,7 @@ int GuiApplication::RunUnattended(void* stop_event) {
     HandleCredentialRecovery();
     TickLocalHost();
     const auto now = GetTickCount64();
-    if (!peer_ && now >= next_peer_attempt) {
+    if (IdConnectionsAllowed() && !peer_ && now >= next_peer_attempt) {
       next_peer_attempt = now + 3000;
       if (CreateConnectionPeer() != 0) CloseConnectionPeer("unattended-failed");
       else signal_login_deadline_ = std::chrono::steady_clock::now() + std::chrono::seconds(10);
@@ -137,25 +141,41 @@ int GuiApplication::RunUnattended(void* stop_event) {
     HandleWindowsServiceIntegration();
     devices_.UpdateInteractions();
     ShareLocalCursorState();
-    if (now - last_status >= 1000) {
-      last_status = now;
-      std::string diagnostic;
-      if (!WriteUnattendedStatus(settings_.ActiveIdentity(),
-                                 signal_connected_.load(), session, &diagnostic))
-        LOG_WARN("Could not publish unattended host status: {}", diagnostic);
-      else if (!diagnostic.empty())
-        LOG_WARN("Repaired machine identity directory permissions: {}", diagnostic);
-      // 安装器替换了磁盘上的 exe，而我们还在跑旧镜像：主动退出，让服务用新
-      // 二进制重新拉起宿主，避免“新界面 + 旧宿主”混合态（版本/行为不一致）。
-      if (RunningImageReplacedOnDisk()) {
-        LOG_WARN("Host binary was replaced on disk; exiting so the service restarts the new build");
-        host_trace("binary-replaced");
-        break;
+    if (heartbeat && now >= next_heartbeat) {
+      SetEvent(heartbeat);
+      next_heartbeat = now + 1000;
+    }
+    if (now >= next_status_check) {
+      next_status_check = now + 250;
+      const bool online = signal_connected_.load();
+      const auto identity = settings_.ActiveIdentity();
+      if (now >= next_status_heartbeat || online != published_online ||
+          identity != published_identity) {
+        std::string diagnostic;
+        if (WriteUnattendedStatus(identity, online, session, &diagnostic)) {
+          published_online = online;
+          published_identity = identity;
+          // The CLI expires samples at ten seconds and also checks the PID.
+          next_status_heartbeat = now + 5000;
+          if (!diagnostic.empty())
+            LOG_WARN("Repaired machine identity directory permissions: {}", diagnostic);
+        } else {
+          next_status_check = now + 1000;
+          LOG_WARN("Could not publish unattended host status: {}", diagnostic);
+        }
       }
+    }
+    // 安装器替换了磁盘上的 exe，而我们还在跑旧镜像：主动退出，让服务用新
+    // 二进制重新拉起宿主，避免“新界面 + 旧宿主”混合态（版本/行为不一致）。
+    if (RunningImageReplacedOnDisk()) {
+      LOG_WARN("Host binary was replaced on disk; exiting so the service restarts the new build");
+      host_trace("binary-replaced");
+      break;
     }
     // Pump native device messages without constructing an application window.
     MSG message{};
-    while (PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE)) {
+    for (unsigned count = 0;
+         count < 64 && PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE); ++count) {
       TranslateMessage(&message);
       DispatchMessageW(&message);
     }

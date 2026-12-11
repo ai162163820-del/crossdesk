@@ -11,6 +11,7 @@
 
 #include <string>
 
+#include "../../privacy/privacy_screen_mode.h"
 #include "crossdesk_ui.h"
 #include "localization.h"
 
@@ -87,7 +88,12 @@ inline int ApplyMainWindowStrings(
   feedback.set_close(Text(localization::message_close[language]));
   feedback.set_sessions(Text(localization::Literal("会话记录", language)));
   auto& strings = window->global<ui::UiStrings>();
+  strings.set_built_in_microphone(Text(localization::built_in_microphone[language]));
+  strings.set_microphone_setup_description(Text(localization::microphone_setup_description[language]));
+  strings.set_microphone_restart_description(Text(localization::microphone_restart_description[language]));
+  strings.set_microphone_package_description(Text(localization::microphone_package_description[language]));
   strings.set_system_permissions(Text(localization::system_permissions[language]));
+  strings.set_manage_system_permissions(Text(localization::manage_system_permissions[language]));
   strings.set_permission_migration_running(Text(localization::permission_migration_running[language]));
   strings.set_permission_migration_failed(Text(localization::permission_migration_failed[language]));
   strings.set_retry_permission_migration(Text(localization::retry_permission_migration[language]));
@@ -133,6 +139,8 @@ inline int ApplyMainWindowStrings(
   strings.set_sponsorship_title(Text(localization::sponsorship_title[language]));
   strings.set_sponsor_via_afdian(Text(localization::sponsor_via_afdian[language]));
   strings.set_ok(Text(localization::ok[language]));
+  strings.set_bitrate_warning(Text(localization::Literal(
+      "读取本地配置时，以下无效的起始码率已回落到默认值。", language)));
   strings.set_cancel(Text(localization::cancel[language]));
   strings.set_new_password(Text(localization::new_password[language]));
   strings.set_invalid_password(Text(localization::password_format_invalid[language]));
@@ -159,7 +167,32 @@ inline int ApplyMainWindowStrings(
   strings.set_unknown_platform(Text(localization::unknown_platform[language]));
   strings.set_privacy_local_unlock(Text(localization::privacy_local_unlock[language]));
   strings.set_auto_virtual_display(Text(localization::auto_virtual_display[language]));
-  strings.set_privacy_black_screen(Text(localization::privacy_black_screen[language]));
+  strings.set_keyboard_settings(Text(localization::keyboard_settings[language]));
+#if defined(__APPLE__)
+  strings.set_swap_macos_ctrl_cmd(Text(localization::swap_remote_ctrl_cmd[language]));
+  strings.set_swap_macos_ctrl_cmd_hint(Text(localization::swap_remote_ctrl_cmd_hint[language]));
+#else
+  strings.set_swap_macos_ctrl_cmd(Text(localization::swap_macos_ctrl_cmd[language]));
+  strings.set_swap_macos_ctrl_cmd_hint(Text(localization::swap_macos_ctrl_cmd_hint[language]));
+#endif
+  strings.set_privacy_mode(Text(localization::Literal("隐私屏模式", language)));
+  std::vector<slint::SharedString> privacy_modes;
+  for (auto mode : kPrivacyScreenModes) {
+    switch (mode) {
+      case PrivacyScreenMode::cover:
+        privacy_modes.emplace_back(localization::Literal("隐私提示画面", language));
+        break;
+      case PrivacyScreenMode::black:
+        privacy_modes.emplace_back(localization::Literal("纯黑画面", language));
+        break;
+      case PrivacyScreenMode::display_off:
+        privacy_modes.emplace_back(localization::Literal("关闭实体显示器", language));
+        break;
+    }
+  }
+  window->set_privacy_mode_options(
+      std::make_shared<slint::VectorModel<slint::SharedString>>(std::move(privacy_modes)));
+  strings.set_mute_local_audio(Text(localization::mute_local_audio[language]));
   strings.set_privacy_on_connect(Text(localization::privacy_on_connect[language]));
   strings.set_lock_on_disconnect(Text(localization::lock_on_disconnect[language]));
   strings.set_lock_delay_after_30s(
@@ -195,9 +228,15 @@ inline int ApplyMainWindowStrings(
       Text(localization::self_hosted_server_port[language]));
   strings.set_version(Text(localization::version[language]));
   strings.set_signal_connected(Text(localization::signal_connected[language]));
+  strings.set_host_online(Text(localization::host_online[language]));
+  strings.set_host_offline(Text(localization::host_offline[language]));
+  strings.set_host_checking(Text(localization::host_checking[language]));
   strings.set_signal_disconnected(
       Text(localization::signal_disconnected[language]));
   strings.set_tls_error(Text(localization::signal_tls_cert_error[language]));
+  strings.set_register_device(Text(localization::register_device[language]));
+  strings.set_confirm_register_device(Text(localization::confirm_register_device[language]));
+  strings.set_identity_rejected(Text(localization::identity_rejected[language]));
   strings.set_signal_reconnect(
       Text(localization::signal_reconnect[language]));
   strings.set_signal_reconnecting(
@@ -267,7 +306,7 @@ inline int ApplyMainWindowStrings(
   strings.set_notification(Text(localization::notification[language]));
   strings.set_service_suppressed_message(
       Text(localization::windows_service_prompt_suppressed_message[language]));
-  strings.set_codec_h264(Text(localization::h264[language]));
+  strings.set_codec_auto(Text(localization::codec_auto[language]));
   strings.set_codec_av1(Text(localization::av1[language]));
   strings.set_self_hosted_settings(
       Text(localization::self_hosted_server_settings[language]));
@@ -303,6 +342,7 @@ inline int ApplyStreamWindowStrings(
   strings.set_settings(Text(localization::settings[language]));
   strings.set_mouse_sensitivity(Text(localization::mouse_sensitivity[language]));
   strings.set_wheel_sensitivity(Text(localization::wheel_sensitivity[language]));
+  strings.set_swap_macos_ctrl_cmd(Text(localization::stream_swap_ctrl_cmd[language]));
   strings.set_video_settings_unavailable(
       Text(localization::video_settings_unavailable[language]));
   strings.set_video_quality(Text(localization::video_quality[language]));
@@ -343,6 +383,9 @@ inline int ApplyStreamWindowStrings(
   strings.set_stats_in(Text(localization::in[language]));
   strings.set_stats_out(Text(localization::out[language]));
   strings.set_stats_loss_rate(Text(localization::loss_rate[language]));
+  strings.set_display_fps_label(Text(localization::Literal("显示帧率", language)));
+  strings.set_decode_fps_label(Text(localization::Literal("解码帧率", language)));
+  strings.set_target_fps_label(Text(localization::Literal("目标帧率", language)));
   strings.set_stats_resolution(Text(localization::resolution[language]));
   strings.set_stats_video_latency(Text(localization::video_latency[language]));
   strings.set_stats_connection_latency(Text(localization::connection_latency[language]));

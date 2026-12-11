@@ -36,5 +36,6 @@ std::string ReadUnattendedStatus();
 // 安装器会在进程运行时替换磁盘上的 exe（NTFS 允许），于是内存里仍是旧镜像。
 // 这个探测用于让宿主自行退出、由服务用新 exe 重新拉起，避免“新界面 + 旧宿主”。
 bool RunningImageReplacedOnDisk();
+std::string ReadUnattendedHostPresence();
 
 }  // namespace crossdesk

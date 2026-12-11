@@ -22,7 +22,7 @@ class MacHeadlessDisplay {
   MacHeadlessDisplay& operator=(const MacHeadlessDisplay&) = delete;
 
   static const char* NameFor(CGDirectDisplayID id);
-  void Update(bool enabled, bool capturing);
+  void Update(bool enabled, bool capturing, int frame_rate = 60);
   void Release();
 
  private:
@@ -30,6 +30,9 @@ class MacHeadlessDisplay {
   std::chrono::steady_clock::time_point next_check_{};
   std::chrono::steady_clock::time_point release_after_{};
 };
+
+// Caller owns the returned display until CFRelease.
+CFTypeRef CreateMacPrivacyVirtualDisplay(CGDirectDisplayID& id);
 
 }  // namespace crossdesk
 

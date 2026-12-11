@@ -13,6 +13,7 @@
 #include <vector>
 
 #include <remote_cursor_shape.h>
+#include <video_frame_rates.h>
 #include <display_resolution.h>
 
 namespace crossdesk {
@@ -41,6 +42,18 @@ enum ControlType {
   mobile_command = 17,
   mobile_status = 18,
   mobile_touch = 19,
+  // 上游 1.7.10 新增的三个动作原始编号也是 17-19，与本仓库的 mobile_* 撞车。
+  // 为不破坏现网 1.7.118 客户端（P2 硬门槛），这里把它们统一后移到 20-22。
+  // 代价：上游 1.7.10 客户端与本服务端在麦克风/触控帧上不互通（决策 D7）。
+  touch_frame = 20,
+  microphone_request = 21,
+  microphone_status = 22,
+};
+
+enum class MicrophoneState { off, ready, busy, unavailable };
+struct MicrophoneControl {
+  uint32_t request_id;
+  MicrophoneState state;
 };
 
 enum MouseFlag {
@@ -58,11 +71,28 @@ enum MouseFlag {
 enum KeyFlag { key_down = 0, key_up };
 enum ServiceCommandFlag { send_sas = 0, lock_workstation };
 
+// Largest relative displacement accepted from one packet, in host pixels.
+inline constexpr float kMaxRelativeMouseDelta = 10000.0f;
+
+// stationary is used only in reconstructed host frames.
+enum class TouchPhase { down, move, up, cancel, stationary };
+inline constexpr int kMaxTouchContacts = 10;
+struct TouchContact {
+  int id;
+  TouchPhase phase;
+  float x, y;  // Normalized within the selected display.
+};
+
 struct Mouse {
   float x;
   float y;
   int s;
   MouseFlag flag;
+  // Position-free packet: the host must not warp the pointer to (x, y).
+  bool relative;
+  // Displacement in host display pixels, read when relative && flag == move.
+  float dx;
+  float dy;
 };
 
 struct Key {
@@ -147,8 +177,12 @@ struct HostInfo {
   // Optional capability; absent in legacy desktop and web host information.
   bool supports_privacy_screen;
   bool supports_video_settings;
+  bool supports_microphone;
+  bool supports_high_frame_rate;
   bool supports_video_codec_status;
   bool supports_text_input;
+  bool supports_relative_mouse;
+  bool supports_native_touch;
   bool supports_deskhub_preview;
   bool supports_deskhub_resolution;
   bool supports_deskhub_fps15;
@@ -195,7 +229,7 @@ struct PrivacyStatus {
 
 struct VideoSettings {
   int quality;     // 0: low, 1: medium, 2: high
-  int frame_rate;  // 30 or 60
+  int frame_rate;  // One of kVideoFrameRates.
   int preference;  // 0: frame rate, 1: quality, 2: balanced
   uint32_t request_id;
   bool accepted;  // Only meaningful in video_settings_status.
@@ -207,7 +241,7 @@ struct VideoCodecStatus {
 
 inline bool ValidVideoSettings(const VideoSettings& settings) {
   return settings.quality >= 0 && settings.quality <= 2 &&
-         (settings.frame_rate == 30 || settings.frame_rate == 60) &&
+         IsVideoFrameRate(settings.frame_rate) &&
          settings.preference >= 0 && settings.preference <= 2;
 }
 
@@ -286,6 +320,7 @@ struct RemoteAction {
     CursorState cs;
     HostInfo i;
     bool a;
+    MicrophoneControl microphone;
     int d;
     ServiceStatus ss;
     ServiceCommand c;
@@ -303,6 +338,9 @@ struct RemoteAction {
 
   // Committed UTF-8 text. Kept outside the POD union for automatic ownership.
   std::string text;
+  // Changed contacts in one sampling frame. An empty frame cancels the gesture.
+  std::vector<TouchContact> contacts;
+  int touch_display = 0;
   // Optional host information extension, also returned with resolution status.
   std::vector<DisplayResolutionInfo> display_resolutions;
   DisplayResolutionChange resolution_change;
@@ -341,6 +379,9 @@ RemoteAction MakeHostInformation(const std::string& host_name,
                                  bool supports_privacy_screen,
                                  const std::string& app_version = {},
                                  HostPlatform platform = HostPlatform::Unknown);
+
+// True only on hosts whose mouse controller injects position-free packets.
+bool HostSupportsRelativeMouse();
 
 }  // namespace crossdesk
 

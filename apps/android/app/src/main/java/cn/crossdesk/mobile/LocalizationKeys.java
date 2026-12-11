@@ -417,6 +417,37 @@ final class LocalizationKeys {
         IDS.put("输入 IP 或域名，可指定端口", R.string.text_ff7241ff93bd6907);
         IDS.put("请输入有效的 IP 或域名", R.string.text_f36b579d49cdc4c1);
         IDS.put("请检查同一局域网、本地名称解析和本地网络权限", R.string.text_8d6b894fd86867bb);
+        IDS.put("会话记录", R.string.text_23bbec872f1bb8a9);
+        IDS.put("实体按键替代", R.string.text_6d6d42a095b85441);
+        IDS.put("右 Ctrl → 远端 Win", R.string.text_176b1211c8266faa);
+        IDS.put("Alt+Caps Lock → 远端 Alt+Tab", R.string.text_24e36f654faffb9c);
+        IDS.put("仅在前台远控时替代应用收到的实体按键，不拦截系统保留键。本机 Caps Lock 状态仍可能改变。", R.string.text_b0fe210aea1da5ec);
+        IDS.put("本设备仅作为控制端使用，无访问密码", R.string.text_fc18a78418c04350);
+        IDS.put("{0}（推荐）", R.string.text_60373fbb424e2702);
+        IDS.put("光标贴边时画面行为", R.string.text_d26bd226c837db87);
+        IDS.put("自动平移", R.string.text_61d075175f34115b);
+        IDS.put("保持原位", R.string.text_6edf0161f35eb8b9);
+        IDS.put("两种模式都可以用双指拖动画面。", R.string.text_a560058e4729153f);
+        IDS.put("当前屏幕未受保护，被控电脑前的人可能看到你的操作。", R.string.text_11a35e83a67480ee);
+        IDS.put("暂时无法确认隐私保护，被控电脑前的人可能看到你的操作。", R.string.text_934c8d0236b295ed);
+        IDS.put("游戏模式", R.string.text_fda0e5d87bac4091);
+        IDS.put("退出游戏模式", R.string.text_75c4de70c1d973bd);
+        IDS.put("游戏按键", R.string.text_66dadd5c95cfa114);
+        IDS.put("布局方案", R.string.text_a1d97a75d8ac35a1);
+        IDS.put("复制布局", R.string.text_4891f08cd3ff1895);
+        IDS.put("添加按键", R.string.text_48952d45d053879f);
+        IDS.put("重命名", R.string.text_0d0cbac2eee54113);
+        IDS.put("名称无效或已存在", R.string.text_1eab42ae106362d7);
+        IDS.put("轻点选中，双指缩放，再点编辑", R.string.text_ad676972388dd903);
+        IDS.put("调整大小", R.string.text_ca7c055606bf477e);
+        IDS.put("原生触控", R.string.text_755651185711f539);
+        IDS.put("显示", R.string.text_4e1449e7d5e50593);
+        IDS.put("隐藏", R.string.text_145219e726b87790);
+        IDS.put("控制模式", R.string.text_f803a49c79d910de);
+        IDS.put("偏好模式", R.string.text_fef27b8b80f7e489);
+        IDS.put("会话设置", R.string.text_67fd1a79584af52f);
+        IDS.put("全局默认设置", R.string.text_d0b0efe140f0cc9b);
+        IDS.put("使用设备专属设置", R.string.text_4feba0a7897ea788);
     }
     private LocalizationKeys() {}
 }

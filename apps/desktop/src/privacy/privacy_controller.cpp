@@ -5,6 +5,9 @@
 #include "rd_log.h"
 
 namespace crossdesk {
+namespace {
+constexpr char kCaptureChanged[] = "Capture changed; privacy screen is being turned off";
+}
 uint64_t PrivacyController::Now() {
   return std::chrono::duration_cast<std::chrono::milliseconds>(
       std::chrono::steady_clock::now().time_since_epoch()).count();
@@ -49,7 +52,8 @@ void PrivacyController::SetText(const PrivacyScreenText& text) {
   std::lock_guard lock(mutex_);
   if (text_.unlock_hint == text.unlock_hint && text_.locked_hint == text.locked_hint &&
       text_.allow_local_unlock == text.allow_local_unlock &&
-      text_.black_screen == text.black_screen) return;
+      text_.black_screen == text.black_screen && text_.display_off == text.display_off) return;
+  if (text_.display_off != text.display_off && !engaged_.load()) last_capability_check_ = 0;
   text_ = text;
   text_pending_ = true;
   WakeLocked();
@@ -168,6 +172,10 @@ void PrivacyController::Fail(const std::string& reason) {
   std::lock_guard lock(mutex_);
   FailLocked(reason);
 }
+void PrivacyController::NoteHostDisplayOffFrame(uint64_t tick) {
+  auto previous = DisplayOffFrameTime();
+  while (tick > previous && !display_off_frame_.compare_exchange_weak(previous, tick)) {}
+}
 void PrivacyController::CaptureDisplayLost() {
   std::lock_guard lock(mutex_);
   capture_running_ = false;
@@ -181,9 +189,18 @@ void PrivacyController::CaptureChanged(bool running) {
   const bool waiting_for_initial_capture =
       automatic_enable_ && enable_pending_ && !capture_running_;
   capture_running_ = running;
-  if (!running && !waiting_for_initial_capture)
-    FailLocked("Capture changed; privacy screen is being turned off");
+  if (!running && !waiting_for_initial_capture &&
+      !(preparing_display_off_ && status_.state == PrivacyState::starting))
+    FailLocked(kCaptureChanged);
   WakeLocked();
+}
+void PrivacyController::IdleCaptureStopped() {
+  std::lock_guard lock(mutex_);
+  // Stop() runs without the admission lock. Its final capture notification
+  // may have interrupted the next controller's automatic activation.
+  if (automatic_enable_ && !resume_after_unlock_ && !capture_running_ &&
+      failure_ == kCaptureChanged)
+    EnableOnConnectionLocked();
 }
 void PrivacyController::Run(Factory factory) {
   // Only this thread touches backend_; Wake() is safe to call concurrently.
@@ -191,18 +208,42 @@ void PrivacyController::Run(Factory factory) {
   // mutex released to keep Snapshot()/Enable()/Disable() responsive.
   std::unique_lock lock(mutex_);
   try {
-    if (factory) backend_ = factory();
+    lock.unlock();
+    auto backend = factory ? factory() : nullptr;
+    lock.lock();
+    backend_ = std::move(backend);
+    // Windows shell queries and message dispatch can wait on the GUI thread.
+    const auto query = [&] {
+      const bool display_off = text_.display_off;
+      lock.unlock();
+      auto caps = backend_ ? backend_->QueryForMode(display_off) : PrivacyCapabilities{};
+      lock.lock();
+      return caps;
+    };
+    bool display_off = false;
+    bool black_screen = false;
+    uint64_t isolated_since = 0;
+    uint64_t activation_tick = 0;
     while (!quit_) {
       if (last_capability_check_ == 0 ||
           (!engaged_.load() && Now() - last_capability_check_ >= 2000)) {
         last_capability_check_ = Now();
-        const auto caps = backend_ ? backend_->Query() : PrivacyCapabilities{};
+        const auto caps = query();
+        if (quit_) break;
         const bool changed = status_.supported != caps.overlay ||
                              status_.input_block_supported != caps.block_input;
         status_.supported = caps.overlay;
         status_.input_block_supported = caps.block_input;
-        if (!engaged_.load() && (changed || status_.revision == 0))
-          SetState(caps.overlay ? PrivacyState::off : PrivacyState::unsupported, caps.reason);
+        // Cleanup can finish and capture can recover without either capability
+        // changing. Publish off so controllers can retry the failed request.
+        const bool retry_ready = status_.state == PrivacyState::failed &&
+                                 capture_running_ && caps.overlay &&
+                                 (!block_requested_ || caps.block_input);
+        if (!engaged_.load() &&
+            (changed || status_.revision == 0 || retry_ready)) {
+          SetState(caps.overlay ? PrivacyState::off : PrivacyState::unsupported,
+                   caps.reason);
+        }
       }
       if (disable_pending_) {
         if (backend_) {
@@ -216,6 +257,7 @@ void PrivacyController::Run(Factory factory) {
           lock.lock();
           continue;
         }
+        preparing_display_off_ = false;
         disable_pending_ = false;
         if (backend_ && !backend_->IsRecovered()) {
           enable_pending_ = false;
@@ -233,8 +275,10 @@ void PrivacyController::Run(Factory factory) {
           }
         }
       }
-      if (enable_pending_) {
-        const auto caps = backend_ ? backend_->Query() : PrivacyCapabilities{};
+      if (enable_pending_ && !disable_pending_) {
+        const auto caps = query();
+        if (quit_) break;
+        if (!enable_pending_ || disable_pending_) continue;
         status_.supported = caps.overlay;
         status_.input_block_supported = caps.block_input;
         if (!caps.overlay || (block_requested_ && !caps.block_input)) {
@@ -246,6 +290,11 @@ void PrivacyController::Run(Factory factory) {
           enable_pending_ = false;
           const bool block_input = block_requested_;
           const PrivacyScreenText text = text_;
+          display_off = text.display_off;
+          black_screen = text.black_screen;
+          preparing_display_off_ = display_off;
+          activation_tick = Now();
+          isolated_since = 0;
           std::string error;
           lock.unlock();
           const bool enabled = backend_->Enable(block_input, text, error);
@@ -261,14 +310,26 @@ void PrivacyController::Run(Factory factory) {
         }
       }
       if (text_pending_ && backend_) {
-        const auto text = text_;
+        auto text = text_;
+        // Switching physical outputs takes effect on the next activation. Keep
+        // the current cover style while applying live unlock and language edits.
+        if (status_.overlay_active && text.display_off != display_off) {
+          text.display_off = display_off;
+          text.black_screen = black_screen;
+        } else {
+          black_screen = text.black_screen;
+        }
         text_pending_ = false;
         lock.unlock();
         backend_->UpdateText(text);
         lock.lock();
       }
+      const bool monitoring = engaged_.load() && !disable_pending_;
+      lock.unlock();
       const auto health = backend_ ? backend_->Poll() : PrivacyHealth{};
-      if (engaged_.load() && !disable_pending_) {
+      lock.lock();
+      if (quit_) break;
+      if (monitoring && engaged_.load() && !disable_pending_) {
         if (health.emergency_exit && text_.allow_local_unlock) {
           ++status_.local_unlock_revision;
           automatic_enable_ = false;
@@ -280,9 +341,12 @@ void PrivacyController::Run(Factory factory) {
         } else if (!health.failure.empty()) {
           FailLocked(health.failure);
         } else if (!enable_pending_ && status_.state == PrivacyState::starting) {
-          if (health.ready)
+          if (display_off && health.ready && !isolated_since) isolated_since = Now();
+          if (health.ready && (!display_off || DisplayOffFrameTime() > activation_tick))
             SetState(PrivacyState::on, "Privacy screen is on");
-          else if (Now() - started_ > 3000)
+          else if (isolated_since && Now() - isolated_since > 10000)
+            FailLocked("No captured frame from the isolated desktop");
+          else if (Now() - started_ > (display_off ? 150000u : 3000u))
             FailLocked("Privacy screen did not become ready");
         }
       }
@@ -309,7 +373,8 @@ void PrivacyController::Run(Factory factory) {
     lock.unlock();
     backend_->Recover();
     lock.lock();
-    backend_.reset();
+    auto retired = std::move(backend_);
+    lock.unlock();  // Native window destruction may dispatch messages, too.
   }
 }
 }  // namespace crossdesk
