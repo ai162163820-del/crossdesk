@@ -50,6 +50,7 @@ final class ScreenEncoder {
     // Encoders may pad to a macroblock multiple; report what they actually emit.
     private int encodedWidth;
     private int encodedHeight;
+    private boolean firstFrameLogged;
 
     ScreenEncoder(int width, int height, Sink sink) {
         this.width = width;
@@ -224,6 +225,12 @@ final class ScreenEncoder {
             System.arraycopy(data, 0, frame, parameterSets.length, data.length);
         }
         if (sink != null) {
+            if (!firstFrameLogged) {
+                // Acceptance baseline: proves the encoder produced a decodable unit.
+                firstFrameLogged = true;
+                Log.i(TAG, "first frame key=" + keyFrame + " bytes=" + frame.length
+                        + " pts=" + info.presentationTimeUs);
+            }
             sink.onFrame(frame, info.presentationTimeUs, keyFrame, encodedWidth,
                     encodedHeight);
         }

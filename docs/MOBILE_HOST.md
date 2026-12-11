@@ -317,7 +317,7 @@ M1 输入注入已完成（2026-12-11，待真机）：
 
 验证方式：`libs/wire` 的测试可在桌面编译运行（不依赖 Android 工具链）；Android Java 已用 `:app:compileDebugJavaWithJavac` 与 `:app:processDebugMainManifest` 验证通过（需跳过 `buildMiniRtc`，该任务依赖外网拉取 xmake 仓库）。原生改动需在有网络的机器上跑 `xmake f -p android` + Gradle 全量构建。
 
-真机验收：
+真机验收（记录表与故障对照见[M0 验收记录](MOBILE_HOST_ACCEPTANCE.md)）：
 
 ```bash
 adb shell am start -n com.sixglive.desk/cn.crossdesk.mobile.P0HostActivity --es id <本机ID>
